@@ -45,7 +45,7 @@ GitHub does the rest. It builds, runs the tests, installs and uninstalls Sorted 
 
 4. Download the installer and the zip from the Releases page and open each once.
 5. In the next pull request to `dev`, move `VERSION` on to the next planned beta, so new builds don't carry the old number.
-6. Run `.\site\build.ps1` and put `dist\site` online. The website's download button then has the new version, and its Help page the new guides.
+6. Look at [sorted.pranjal.fyi](https://sorted.pranjal.fyi/). Its download button finds the new version by itself within an hour. Its Help page is a copy of the guides here, so if one of them changed, change it there too.
 
 ## Betas
 
