@@ -4,5 +4,7 @@
 *.ttf binary
 *.ico binary
 *.png binary
+*.webp binary
+*.woff2 binary
 # winget's own output, kept byte for byte
 tests/samples/* -text
