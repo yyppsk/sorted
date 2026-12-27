@@ -16,6 +16,7 @@ Sorted never shows a green check when it isn't sure, so you may see one of these
 |---|---|
 | It was open | Close the app, then try again. Some keep running beside the clock on the taskbar |
 | Windows didn't get permission | Someone chose **No**, or closed the prompt. Try again and choose **Yes** |
+| The download stalled | Its server sent nothing for 10 minutes, so Sorted went on with the next app. Nothing was installed. Try again later |
 | Download failed, or no internet connection | Try again. A company network may block the download |
 | Blocked: the download didn't match | The file wasn't what winget expected, so it wasn't installed. The app's maker often changed the file before winget's catalogue caught up. Try again in a day or two |
 | winget couldn't find it | The update was withdrawn. Check again |

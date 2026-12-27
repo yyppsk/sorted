@@ -25,6 +25,16 @@ namespace Sorted {
         /// <summary>The sign-in session a process belongs to, or -1. Session 0 is only for services.</summary>
         public static int Session(int pid) { try { using (var p = Process.GetProcessById(pid)) return p.SessionId; } catch (Exception) { return -1; } }
 
+        /// <summary>Did this process start another program that still runs? When Windows won't say, the answer is yes.</summary>
+        public static bool Starts(int pid) {
+            try {
+                using (var search = new System.Management.ManagementObjectSearcher("SELECT Name FROM Win32_Process WHERE ParentProcessId = " + pid))
+                using (var rows = search.Get())
+                    foreach (var row in rows) if (!string.Equals(row["Name"] as string, "conhost.exe", StringComparison.OrdinalIgnoreCase)) return true;
+                return false;
+            } catch (Exception) { return true; }
+        }
+
         /// <summary>Keeps the PC from going to sleep by itself. The screen may still turn off. Always call it from the same thread.</summary>
         public static void StayAwake(bool on) { SetThreadExecutionState(on ? 0x80000001 : 0x80000000); }
 

@@ -122,6 +122,7 @@ namespace Sorted.Tests {
             Is(0x8A150103, Outcome.WasOpen, "");
             Is(0x8A150111, Outcome.WasOpen, "");
             Is(0x8A150008, Outcome.Failed, "Download failed");
+            Is(unchecked((uint)Winget.Stalled), Outcome.Failed, "The download stalled");
             Is(0x8A150011, Outcome.Failed, "Blocked: the download didn\u2019t match");
             Is(0x8A150014, Outcome.Failed, "winget couldn\u2019t find it");
             Is(0x8A15002B, Outcome.Failed, "No update fits this install");

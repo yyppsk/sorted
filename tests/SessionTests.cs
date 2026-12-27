@@ -19,8 +19,9 @@ namespace Sorted.Tests {
         public Func<bool> OnAskOnce = () => true;
         public bool AskOnce(bool on) { Log.Add("ask once " + on); if (!OnAskOnce()) return false; AsksOnce = on; return true; }
         public bool IsOpen(AppItem app) { return Open.Contains(app.Id); }
-        public UpgradeResult Upgrade(AppItem app, Action<Outcome> phase) {
-            Log.Add("upgrade " + app.Id); phase(Outcome.Downloading); phase(Outcome.Installing); OnUpgrade(app);
+        public Action<Action<DownloadState>> OnDownload = d => { };
+        public UpgradeResult Upgrade(AppItem app, Action<Outcome> phase, Action<DownloadState> download) {
+            Log.Add("upgrade " + app.Id); phase(Outcome.Downloading); OnDownload(download); phase(Outcome.Installing); OnUpgrade(app);
             UpgradeResult r;
             if (!Results.TryGetValue(app.Id, out r)) r = new UpgradeResult { Outcome = Outcome.Updated };
             if (r.Outcome == Outcome.Updated || r.Outcome == Outcome.NeedsRestart) Updates.RemoveAll(a => a.Id == app.Id);
@@ -73,6 +74,35 @@ namespace Sorted.Tests {
             Check.Equal(0, e.Times("upgrade u"));
         }
 
+        public static void DownloadsShowHowFarTheyAre() {
+            var e = new FakeEngine().Add(Group.Routine, "a").Add(Group.Routine, "b"); var s = Open(e); var seen = new List<string>(); double part = 0; Action<DownloadState> late = null;
+            e.OnDownload = d => {
+                late = late ?? d;
+                foreach (var n in new[] { -1, 0, 50, 50, 100 }) { d(new DownloadState { Percent = n }); seen.Add(s.Updates.Sub); Check.True(s.Part >= part, "progress must not go back"); part = s.Part; }
+                d(new DownloadState { Percent = 72, Stalled = true }); seen.Add(s.Home.Sub);
+            };
+            e.OnUpgrade = a => { late(new DownloadState { Percent = 10 }); seen.Add(s.Updates.Sub); }; // a last word from the download comes too late
+            s.UpdatesMain();
+            Check.Equal("1 of 2. Downloading.|1 of 2. Downloading, 0%.|1 of 2. Downloading, 50%.|1 of 2. Downloading, 50%.|1 of 2. Downloading, 100%.|1 of 2. Download stalled at 72%.|1 of 2. Installing.", string.Join("|", seen.Take(7)));
+            Check.Equal("2 of 2. Downloading.", seen[7]); Check.Equal("1.1", Row(s, "a").To); Check.Equal(Outcome.Updated, Row(s, "a").Outcome);
+        }
+
+        public static void TheMeterCountsWhatCameIn() {
+            const long mb = 1 << 20; var store = new Store(); var e = new FakeEngine().Add(Group.Routine, "a").Add(Group.Routine, "b"); var s = Open(e, store); var seen = new List<string>();
+            Check.Equal("False,False", s.HasSpeed + "," + s.HasDownloaded);
+            Action<DownloadState> last = null;
+            e.OnDownload = d => {
+                last = d;
+                d(new DownloadState { Percent = 1, Speed = 300 * 1024, Bytes = mb }); seen.Add(s.Speed + ", " + s.Downloaded);
+                d(new DownloadState { Percent = 50, Speed = 5 * mb / 2, Bytes = 512 * mb }); seen.Add(s.Speed + ", " + s.Downloaded);
+            };
+            e.OnUpgrade = a => { last(new DownloadState { Bytes = 1024 * mb }); seen.Add(s.HasSpeed + ", " + s.Downloaded); }; // the end of it came in unseen
+            s.UpdatesMain();
+            var dot = 0.5.ToString("0.0").Substring(1, 1);
+            Check.Equal("300 KB/s, Under 0.01 GB downloaded|2.5 MB/s, 0.50 GB downloaded|False, 1.00 GB downloaded|300 KB/s, 1.00 GB downloaded|2.5 MB/s, 1.50 GB downloaded|False, 2.00 GB downloaded", string.Join("|", seen).Replace(dot, "."));
+            Check.Equal(2048 * mb, store.Downloaded); Check.Equal(false, s.HasSpeed);
+        }
+
         public static void ClearAllAndSelectAll() {
             var s = Open(Three()); var g = s.Groups[0];
             Check.Equal("Clear all", g.AllLabel);
@@ -100,7 +130,7 @@ namespace Sorted.Tests {
         class Throws : IEngine {
             public CheckResult Check() { throw new InvalidOperationException(); }
             public bool Elevate(List<AppItem> a) { return false; } public bool AsksOnce { get { return false; } } public bool AskOnce(bool on) { return false; } public bool IsOpen(AppItem a) { return false; } public void EndRun() { }
-            public UpgradeResult Upgrade(AppItem a, Action<Outcome> p) { return null; }
+            public UpgradeResult Upgrade(AppItem a, Action<Outcome> p, Action<DownloadState> download) { return null; }
         }
 
         public static void UpdatesWingetHoldsBackAreNeverGreen() {

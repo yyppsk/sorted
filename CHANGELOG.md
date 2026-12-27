@@ -4,6 +4,14 @@ What changed in each release, for the people who use Sorted. The newest is first
 
 ## [Unreleased]
 
+### Added
+
+- **See how far a download is.** Each app shows its download as a percentage, and says so when it stalls. The sidebar shows the speed, and how much Sorted has downloaded for you in all.
+
+### Fixed
+
+- A download that stopped halfway could hold up the whole run for an hour. After 10 minutes without any data, Sorted now goes on with the next app. You can try the stalled one again from the summary. If you use **Ask for permission only once**, turn it off and on again to get this for every app: its helper stays as it was when Sorted updates.
+
 ## [0.1.0-beta.4] - 2026-12-27
 
 The first public release. Sorted can now tell you about updates while it's closed.

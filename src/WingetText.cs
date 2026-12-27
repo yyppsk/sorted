@@ -49,6 +49,7 @@ namespace Sorted {
                 case 0x8A150109: case 0x8A15010B: r.Outcome = Outcome.NeedsRestart; break;
                 case 0x8A150101: case 0x8A150103: case 0x8A150111: r.Outcome = Outcome.WasOpen; break;
                 case 0x8A150008: r.Problem = "Download failed"; break;
+                case unchecked((uint)Winget.Stalled): r.Problem = "The download stalled"; break;
                 case 0x8A150011: r.Problem = "Blocked: the download didn\u2019t match"; break;
                 case 0x8A150014: r.Problem = "winget couldn\u2019t find it"; break;
                 case 0x8A15002B: r.Problem = "No update fits this install"; break;

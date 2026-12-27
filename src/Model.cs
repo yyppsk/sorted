@@ -61,7 +61,15 @@ namespace Sorted {
         public string MoreName { get { return "More for " + Name; } }
 
         Outcome outcome;
-        public Outcome Outcome { get { return outcome; } set { outcome = value; Changed(); } }
+        public Outcome Outcome { get { return outcome; } set { if (outcome != value) { percent = -1; stalled = false; } outcome = value; Changed(); } }
+        int percent = -1; bool stalled;
+        /// <summary>How far the download is, or -1 when that isn't known. True when something changed.</summary>
+        public bool Downloaded(int percent, bool stalled) {
+            if (outcome != Outcome.Downloading || this.percent == percent && this.stalled == stalled) return false;
+            this.percent = percent; this.stalled = stalled; Changed("Note"); return true;
+        }
+        /// <summary>How much of this app's update is done, from 0 to 1. Installers don't say how far they are.</summary>
+        public double Part { get { return outcome == Outcome.Installing ? 0.6 : outcome == Outcome.Downloading && percent > 0 ? 0.1 + 0.005 * percent : 0.1; } }
         /// <summary>A plain reason when the update failed.</summary>
         public string Problem = "";
         /// <summary>winget's own last words, kept for the summary.</summary>
@@ -83,7 +91,7 @@ namespace Sorted {
             get {
                 switch (Outcome) {
                     case Outcome.Asking: return "Waiting for permission";
-                    case Outcome.Downloading: return "Downloading";
+                    case Outcome.Downloading: return percent < 0 ? "Downloading" : stalled ? "Download stalled at " + percent + "%" : "Downloading, " + percent + "%";
                     case Outcome.Installing: return "Installing";
                     case Outcome.Updated: return FromText + " \u2192 " + To;
                     case Outcome.NeedsRestart: return "Restart to finish";
@@ -134,7 +142,8 @@ namespace Sorted {
         /// <summary>Turns that on, which makes Windows ask, or off. False when the user says no.</summary>
         bool AskOnce(bool on);
         bool IsOpen(AppItem app);
-        UpgradeResult Upgrade(AppItem app, Action<Outcome> phase);
+        /// <param name="download">Hears about the download now and then, and once at the end.</param>
+        UpgradeResult Upgrade(AppItem app, Action<Outcome> phase, Action<DownloadState> download);
         /// <summary>Lets go of admin rights at the end of a run.</summary>
         void EndRun();
     }

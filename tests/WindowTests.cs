@@ -15,13 +15,13 @@ namespace Sorted.Tests {
     /// </summary>
     static class WindowTests {
         static readonly string[] States = {
-            "home", "home-idle", "home-checking", "home-offline", "home-picked", "home-updating", "home-refused", "home-summary", "home-clear", "home-new",
-            "updates", "updates-checking", "updates-offline", "updates-picked", "updates-open", "updates-updating", "updates-refused", "updates-summary", "updates-restart", "updates-clear", "updates-skipped", "updates-closing",
+            "home", "home-idle", "home-checking", "home-offline", "home-picked", "home-updating", "home-downloading", "home-refused", "home-summary", "home-clear", "home-new",
+            "updates", "updates-checking", "updates-offline", "updates-picked", "updates-open", "updates-updating", "updates-downloading", "updates-stalled", "updates-refused", "updates-summary", "updates-restart", "updates-clear", "updates-skipped", "updates-closing",
             "history", "history-empty", "settings", "settings-skips", "settings-new" };
 
         public static void LightScreens() { foreach (var s in States) Shoot(s, "light"); }
         public static void DarkScreens() { foreach (var s in States) Shoot(s, "dark"); }
-        public static void HighContrastScreens() { foreach (var s in new[] { "home", "home-new", "updates-picked", "updates-summary", "updates-closing", "settings" }) Shoot(s, "contrast"); }
+        public static void HighContrastScreens() { foreach (var s in new[] { "home", "home-new", "updates-downloading", "updates-picked", "updates-summary", "updates-closing", "settings" }) Shoot(s, "contrast"); }
         public static void NarrowAndScaled() {
             foreach (var s in States) Shoot(s, "light", 760, 600);
             Shoot("home", "light", scale: 1.5); Shoot("settings-new", "light", scale: 1.25); Shoot("updates-picked", "light", scale: 1.5); Shoot("updates-summary", "dark", scale: 1.25);
@@ -210,7 +210,7 @@ namespace Sorted.Tests {
             if (what == "offline") e.Problem = "You seem to be offline. Connect, then try again.";
             if (what == "refused") { e.Updates.ForEach(a => a.AllUsers = true); e.OnElevate = () => false; }
 
-            var store = new Store { Animations = false, Sounds = false }; // pictures are of screens at rest
+            var store = new Store { Animations = false, Sounds = false, Downloaded = what == "empty" || what == "idle" ? 0 : 1524713390 }; // pictures are of screens at rest
             if (what != "empty" && what != "idle")
                 store.Runs.Add(new PastRun { When = DateTime.Today.AddDays(-1).AddHours(14.5), Apps = { new PastApp { Id = "krita", Name = "Krita", From = "5.2.3", To = "5.2.6", Ok = true }, new PastApp { Id = "sharex", Name = "ShareX", From = "16.1.0", To = "17.0.0", Ok = true }, new PastApp { Id = "zoom", Name = "Zoom", From = "1", To = "2", Note = "Skipped because it was open" } } });
             // Freezing drops every later step, which holds the window at that moment
@@ -219,6 +219,8 @@ namespace Sorted.Tests {
             e.Open.Add("Discord");
             if (what == "restart") { e.Open.Clear(); foreach (var a in e.Updates.Where(a => a.Name.Contains("Visual C++"))) e.Results[a.Id] = new UpgradeResult { Outcome = Outcome.NeedsRestart }; }
             if (what == "updating" || what == "closing") e.OnUpgrade = a => frozen = a.Id == "Firefox";
+            if (what == "downloading") e.OnDownload = d => { if (e.Times("upgrade Firefox") > 0) { d(new DownloadState { Percent = 72, Speed = 4509715 }); frozen = true; } };
+            if (what == "stalled") e.OnDownload = d => { if (e.Times("upgrade Firefox") > 0) { d(new DownloadState { Percent = 72, Stalled = true, Speed = 0 }); frozen = true; } };
             if (what == "checking" && page == "home") frozen = true;
             if (what == "new") s.AskReleases = () => "[{\"tag_name\":\"v99.0.0\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"Sorted-99.0.0-setup.exe\"}]}]";
             if (what != "idle") s.Check();
@@ -227,7 +229,7 @@ namespace Sorted.Tests {
             if (what == "open") foreach (var g in s.Groups) g.Open = true;
             if (what == "skipped") s.Skip(s.Groups[1].Items[1], false);
             if (what == "skips") { s.Skip(s.Groups[1].Items[1], false); s.Skip(s.Groups[2].Items[0], true); s.HideToast(); }
-            if (new[] { "updating", "closing", "refused", "summary", "restart" }.Contains(what)) s.UpdatesMain();
+            if (new[] { "updating", "downloading", "stalled", "closing", "refused", "summary", "restart" }.Contains(what)) s.UpdatesMain();
             if (what == "closing") s.MayClose();
             s.Go((Page)Enum.Parse(typeof(Page), page, true));
             return s;

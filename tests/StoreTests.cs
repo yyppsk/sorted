@@ -12,7 +12,7 @@ namespace Sorted.Tests {
         public static void EverythingComesBack() {
             InFolder(folder => {
                 var s = Store.Load(folder); Check.Equal(false, Directory.Exists(folder), "only looking must not write anything");
-                s.Theme = "dark"; s.Animations = s.Sounds = s.CheckOnOpen = s.TickRoutine = s.TellNew = false; s.CheckDaily = true; s.HiddenVersion = "0.2.0";
+                s.Theme = "dark"; s.Animations = s.Sounds = s.CheckOnOpen = s.TickRoutine = s.TellNew = false; s.CheckDaily = true; s.HiddenVersion = "0.2.0"; s.Downloaded = 5000000000;
                 s.Skips.Add(new SkippedApp { Id = "A.B", Name = "A & <B>", Version = "1.2" }); s.Skips.Add(new SkippedApp { Id = "C", Name = "C\u0001" });
                 var when = new DateTime(2026, 12, 27, 14, 32, 5, DateTimeKind.Local);
                 s.Runs.Add(new PastRun { When = when, Apps = { new PastApp { Id = "A.B", Name = "\u65E5\u672C", From = "1", To = "2", Ok = true }, new PastApp { Id = "C", Name = "C", Note = "Download failed" } } });
@@ -21,7 +21,7 @@ namespace Sorted.Tests {
                 var t = Store.Load(folder);
                 Check.Equal("True,dark,False,False,False,False,False,0.2.0", string.Join(",", t.CheckDaily, t.Theme, t.Animations, t.Sounds, t.CheckOnOpen, t.TickRoutine, t.TellNew, t.HiddenVersion));
                 Check.Equal("A & <B>/1.2,C/", string.Join(",", t.Skips.Select(k => k.Name + "/" + k.Version)));
-                Check.Equal(when, t.Runs[0].When); Check.Equal("\u65E5\u672C", t.Runs[0].Apps[0].Name); Check.True(t.Runs[0].Apps[0].Ok && !t.Runs[0].Apps[1].Ok, "what worked"); Check.Equal("Download failed", t.Runs[0].Apps[1].Note);
+                Check.Equal(5000000000, t.Downloaded); Check.Equal(when, t.Runs[0].When); Check.Equal("\u65E5\u672C", t.Runs[0].Apps[0].Name); Check.True(t.Runs[0].Apps[0].Ok && !t.Runs[0].Apps[1].Ok, "what worked"); Check.Equal("Download failed", t.Runs[0].Apps[1].Note);
             });
         }
 

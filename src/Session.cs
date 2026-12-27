@@ -347,6 +347,23 @@ namespace Sorted {
             Changed("Skips"); Changed("NoSkips");
         }
 
+        // ---------- the meter in the sidebar ----------
+
+        /// <summary>How fast the current download goes. Empty when nothing is being downloaded.</summary>
+        public string Speed { get { return speed < 0 ? "" : speed < 1 << 20 ? speed / 1024 + " KB/s" : (speed / 1048576.0).ToString("0.0") + " MB/s"; } }
+        public bool HasSpeed { get { return speed >= 0; } }
+        long speed = -1;
+        /// <summary>Everything downloaded for updates so far.</summary>
+        public string Downloaded { get { double gb = store.Downloaded / 1073741824.0; return (gb < 0.01 ? "Under " + 0.01.ToString("0.00") : gb.ToString(gb < 100 ? "0.00" : "0")) + " GB downloaded"; } }
+        public bool HasDownloaded { get { return store.Downloaded > 0; } }
+
+        void Meter(long speed, long more) {
+            if (more > 0) { store.Downloaded += more; Changed("Downloaded"); Changed("HasDownloaded"); }
+            if (speed == this.speed) return;
+            // The last speed stays in the text while it fades out
+            this.speed = speed; if (speed >= 0) Changed("Speed"); Changed("HasSpeed");
+        }
+
         // ---------- the short message at the bottom ----------
 
         public string ToastText { get; private set; }
@@ -380,11 +397,16 @@ namespace Sorted {
             if (todo.Count == 0) { background(() => { try { engine.EndRun(); } catch (Exception) { } ui(Finish); }); return; }
             var app = current = todo.Dequeue();
             Describe();
+            long counted = 0; // of this app's download
             background(() => {
                 UpgradeResult result;
-                try { result = Update(app, phase => ui(() => { app.Outcome = phase; Describe(); })); }
+                try { result = Update(app, phase => ui(() => { app.Outcome = phase; Describe(); }), state => ui(() => {
+                    Meter(app == current && app.Outcome == Outcome.Downloading ? state.Speed : -1, state.Bytes - counted); counted = Math.Max(counted, state.Bytes);
+                    if (app == current && app.Downloaded(state.Percent, state.Stalled)) { DescribeUpdating(); Changed("Part"); }
+                })); }
                 catch (Exception e) { result = new UpgradeResult { Outcome = Outcome.Failed, Problem = "The update stopped unexpectedly", Detail = e.Message }; }
                 ui(() => {
+                    Meter(-1, 0);
                     app.Problem = result.Problem; app.Detail = result.Detail; app.Outcome = result.Outcome;
                     if (app.Outcome == Outcome.WasOpen) Say = app.Name + " was skipped because it\u2019s open";
                     else if (app.Outcome == Outcome.NoPermission) Say = "Windows didn\u2019t get permission";
@@ -394,14 +416,14 @@ namespace Sorted {
             });
         }
 
-        UpgradeResult Update(AppItem app, Action<Outcome> phase) {
+        UpgradeResult Update(AppItem app, Action<Outcome> phase, Action<DownloadState> download) {
             if (engine.IsOpen(app)) return new UpgradeResult { Outcome = Outcome.WasOpen };
             if (app.AllUsers && !elevated && noAdmin == null) {
                 phase(Outcome.Asking);
                 try { elevated = engine.Elevate(Run.Where(a => a == app || a.AllUsers && a.Outcome == Outcome.Waiting).ToList()); if (!elevated) noAdmin = new UpgradeResult { Outcome = Outcome.NoPermission }; }
                 catch (Exception e) { noAdmin = new UpgradeResult { Outcome = Outcome.Failed, Problem = "Couldn\u2019t get admin rights", Detail = e.Message }; }
             }
-            return app.AllUsers && !elevated ? noAdmin : engine.Upgrade(app, phase);
+            return app.AllUsers && !elevated ? noAdmin : engine.Upgrade(app, phase, download);
         }
 
         void Finish() {
@@ -502,8 +524,8 @@ namespace Sorted {
 
         void DescribeUpdating() {
             int number = total - todo.Count; // the app being updated, counting from 1
-            string head = current == null ? "Finishing" : "Updating " + current.Name, sub = number + " of " + total + ". You can keep using your PC.";
-            Part = (number - 1 + (current != null && current.Outcome == Outcome.Installing ? 0.6 : 0.1)) / total;
+            string head = current == null ? "Finishing" : "Updating " + current.Name, sub = number + " of " + total + ". " + (current == null || current.Outcome == Outcome.Waiting ? "You can keep using your PC" : current.Note) + ".";
+            Part = (number - 1 + (current == null ? 0.1 : current.Part)) / total;
             Home.Set(Badge.Busy, head, sub, "See progress");
             Updates.Set(Badge.None, head, sub, "", stopping ? "Stopping after this app" : "Stop after this app", secondOn: !stopping && todo.Count > 0);
         }
