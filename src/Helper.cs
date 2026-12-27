@@ -6,6 +6,7 @@ using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Sorted {
@@ -13,7 +14,7 @@ namespace Sorted {
     /// The admin half of the app. The window never runs as admin. It starts a second copy of this program, which takes
     /// "upgrade this id" requests over a private pipe until the run ends. Windows asks for permission each time, unless
     /// the user chose to be asked only once (see <see cref="Sorted.Quiet"/>).
-    /// The helper accepts nothing else, checks every id itself, and builds the winget command itself.
+    /// The helper accepts nothing else but "skip", which lets go of the app it is downloading. It checks every id itself, and builds the winget command itself.
     /// </summary>
     sealed class Helper : IDisposable {
         public const int Declined = 1223;
@@ -46,6 +47,12 @@ namespace Sorted {
         }
         bool quiet;
 
+        /// <summary>False for a quiet helper that an older Sorted set up. It wouldn't listen in the middle of an update.</summary>
+        public bool CanSkip { get; private set; }
+        /// <summary>Lets go of the app that is downloading. Too late once its installer runs.</summary>
+        public void Skip() { lock (one) if (pipe != null) writer.WriteLine("skip"); }
+        readonly object one = new object();
+
         /// <summary><paramref name="start"/> gets the pipe's name, and returns how to recognise the helper that answers.</summary>
         static Helper Open(Func<string, Func<int, bool>> start, bool any = false) {
             var name = "sorted-" + Guid.NewGuid().ToString("N");
@@ -67,13 +74,19 @@ namespace Sorted {
                 h.writer = new StreamWriter(h.pipe, new UTF8Encoding(false)) { AutoFlush = true };
                 var hello = h.reader.ReadLineAsync();
                 if (!hello.Wait(TimeSpan.FromSeconds(20)) || hello.Result != Hello && !(any && (hello.Result ?? "").StartsWith("sorted "))) throw new InvalidOperationException("The update helper is from another version of Sorted.");
+                if (hello.Result == Hello) {
+                    // An older one answers this like anything it doesn't know
+                    h.writer.WriteLine("can skip"); var can = h.reader.ReadLineAsync();
+                    if (!can.Wait(TimeSpan.FromSeconds(20))) throw new TimeoutException("The update helper doesn't answer.");
+                    h.CanSkip = can.Result == "exit 1";
+                }
                 return h;
             } catch { h.Dispose(); throw; }
         }
 
         public int Upgrade(string id, Action<string> onLine) {
             if (pipe == null) throw new InvalidOperationException("An earlier update didn\u2019t finish.");
-            writer.WriteLine("upgrade " + id);
+            lock (one) writer.WriteLine("upgrade " + id);
             var end = DateTime.UtcNow + Longest;
             while (true) {
                 var next = reader.ReadLineAsync();
@@ -123,16 +136,22 @@ namespace Sorted {
                     alone = Task.WaitAny(new[] { said }, 10000) < 0 || said.Exception != null;
                 };
                 say(Hello);
+                Task<string> next = null;
                 while (!alone) {
-                    var next = reader.ReadLineAsync();
+                    next = next ?? reader.ReadLineAsync();
                     if (Task.WaitAny(new Task[] { next }, quiet ? (int)Idle.TotalMilliseconds : -1) < 0 || next.Exception != null || next.Result == null) break; // the window is gone
-                    var request = next.Result;
+                    var request = next.Result; next = null;
+                    if (request == "skip") continue; // that app was already done
+                    if (request == "can skip") { say("exit 1"); continue; }
                     if (quiet && request == "remove") { say("exit 0"); return Leave; }
                     if (quiet && !allowed()) break;
                     var id = request.StartsWith("upgrade ") ? request.Substring(8) : null;
                     if (!WingetText.IsSafeId(id)) { say("exit -1"); continue; }
                     int code;
-                    try { code = quiet && !Guarded.App(Winget.Names(id)) ? AskFirst : Winget.Upgrade(id, line => say("line " + line), quiet).ExitCode; }
+                    // Listens on during the update, for "skip". Any other request waits for its turn
+                    var skip = new ManualResetEvent(false);
+                    next = reader.ReadLineAsync(); next.ContinueWith(t => { if (t.Result == "skip") skip.Set(); }, TaskContinuationOptions.OnlyOnRanToCompletion);
+                    try { code = quiet && !Guarded.App(Winget.Names(id)) ? AskFirst : Winget.Upgrade(id, line => say("line " + line), quiet, skip).ExitCode; }
                     catch (Exception e) { say("line " + e.Message); code = -1; }
                     say("exit " + code);
                 }

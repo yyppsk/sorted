@@ -443,6 +443,7 @@
           <Control x:Name="Picture" Template="{StaticResource AppIcon}" Focusable="False" VerticalAlignment="Center"/>
           <TextBlock x:Name="AppName" Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0" ToolTip="{Binding Name}"/>
           <TextBlock x:Name="Status" Grid.Column="2" Text="{Binding Note}" Foreground="{DynamicResource Soft}" VerticalAlignment="Center"/>
+          <Button x:Name="Skip" Grid.Column="3" Style="{StaticResource Small}" Content="Skip" AutomationProperties.Name="{Binding SkipName}" Visibility="{Binding CanSkip, Converter={StaticResource Show}}"/>
           <Button x:Name="Retry" Grid.Column="3" Style="{StaticResource Small}" Content="Try again" AutomationProperties.Name="{Binding RetryName}" Visibility="{Binding CanRetry, Converter={StaticResource Show}}"/>
           <Grid Grid.Column="4" Width="18" Height="18" Margin="12,0,0,0" VerticalAlignment="Center">
             <Path x:Name="Tick" Data="M3.5,9.5 l3.5,3.5 7.5,-8" Stroke="{DynamicResource Accent}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" s:Motion.Drawn="0"/>

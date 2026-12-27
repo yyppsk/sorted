@@ -21,12 +21,15 @@ namespace Sorted.Tests {
         public bool IsOpen(AppItem app) { return Open.Contains(app.Id); }
         public Action<Action<DownloadState>> OnDownload = d => { };
         public UpgradeResult Upgrade(AppItem app, Action<Outcome> phase, Action<DownloadState> download) {
-            Log.Add("upgrade " + app.Id); phase(Outcome.Downloading); OnDownload(download); phase(Outcome.Installing); OnUpgrade(app);
+            Log.Add("upgrade " + app.Id); phase(Outcome.Downloading); OnDownload(download);
+            if (skipped) { skipped = false; return new UpgradeResult { Outcome = Outcome.Stopped }; }
+            phase(Outcome.Installing); OnUpgrade(app);
             UpgradeResult r;
             if (!Results.TryGetValue(app.Id, out r)) r = new UpgradeResult { Outcome = Outcome.Updated };
             if (r.Outcome == Outcome.Updated || r.Outcome == Outcome.NeedsRestart) Updates.RemoveAll(a => a.Id == app.Id);
             return r;
         }
+        bool skipped; public void Skip() { Log.Add("skip"); skipped = true; }
         public void EndRun() { Log.Add("end"); }
 
         static AppItem Copy(AppItem a) { return new AppItem { Id = a.Id, Name = a.Name, From = a.From, To = a.To, AllUsers = a.AllUsers, Group = a.Group, Why = a.Why, Icon = a.Icon, Listed = a.Listed }; }
@@ -130,7 +133,7 @@ namespace Sorted.Tests {
         }
         class Throws : IEngine {
             public CheckResult Check() { throw new InvalidOperationException(); }
-            public bool Elevate(List<AppItem> a) { return false; } public bool AsksOnce { get { return false; } } public bool AskOnce(bool on) { return false; } public bool IsOpen(AppItem a) { return false; } public void EndRun() { }
+            public bool Elevate(List<AppItem> a) { return false; } public bool AsksOnce { get { return false; } } public bool AskOnce(bool on) { return false; } public bool IsOpen(AppItem a) { return false; } public void EndRun() { } public void Skip() { }
             public UpgradeResult Upgrade(AppItem a, Action<Outcome> p, Action<DownloadState> download) { return null; }
         }
 
@@ -143,6 +146,29 @@ namespace Sorted.Tests {
         public static void UnclearAloneIsGreenButSaysSo() {
             var s = Open(new FakeEngine().Add(Group.Unclear, "u").Add(Group.Unclear, "v"));
             Check.Equal("No updates waiting", s.Home.Head); Check.Equal("2 apps have an unclear version.", s.Home.Sub); Check.Equal(Badge.Good, s.Home.Badge);
+        }
+
+        static AppItem Listed(Session s, string id) { return s.Groups.SelectMany(g => g.Items).First(a => a.Id == id); }
+
+        public static void AnAppCanBeSkippedWhileItDownloads() {
+            var e = Three(); var s = Open(e); var b = Listed(s, "b"); var said = "";
+            e.OnDownload = d => {
+                if (e.Times("upgrade b") == 0 || b.LetGo) return;
+                d(new DownloadState { Started = true }); Check.Equal(false, b.CanSkip, "an older helper can't"); s.Skip(b); Check.Equal(0, e.Times("skip"));
+                d(new DownloadState { Started = true, Percent = 40, CanSkip = true }); Check.Equal(true, b.CanSkip); Check.Equal(false, Listed(s, "a").CanSkip, "only the one that downloads");
+                s.Skip(Listed(s, "a")); Check.Equal(0, e.Times("skip"), "another row"); s.Skip(b); s.Skip(b); Check.Equal(1, e.Times("skip"), "once is enough");
+                d(new DownloadState { Started = true, Percent = 41, CanSkip = true }); said = b.Note + " " + b.CanSkip;
+            };
+            s.UpdatesMain();
+            Check.Equal("Skipping False", said); Check.Equal("2 of 3 apps updated", s.Home.Head); Check.Equal("You skipped b. No\u00A0restart\u00A0needed.", s.Home.Sub); Check.Equal(Badge.Heads, s.Home.Badge);
+            Check.Equal("Skipped", b.Note); Check.Equal(true, b.CanRetry); Check.True(e.Updates.Any(a => a.Id == "b"), "it stays in the list");
+            e.OnDownload = d => { }; s.Retry(b); Check.Equal("3 apps updated", s.Home.Head);
+        }
+
+        public static void SkippingTooLateChangesNothing() {
+            var e = new FakeEngine().Add(Group.Routine, "a"); var s = Open(e); var a = Listed(s, "a");
+            e.OnDownload = d => d(new DownloadState { Started = true, CanSkip = true }); e.OnUpgrade = x => { s.Skip(a); Check.Equal(0, e.Times("skip"), "its installer runs"); };
+            s.UpdatesMain(); Check.Equal("a updated", s.Home.Head); Check.Equal(false, a.LetGo);
         }
 
         public static void RetryKeepsTheSameSummary() {

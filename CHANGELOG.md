@@ -4,8 +4,13 @@ What changed in each release, for the people who use Sorted. The newest is first
 
 ## [Unreleased]
 
+### Added
+
+- **Skip** beside an app that is downloading, to go on without it. It stays in your list for another time.
+
 ### Fixed
 
+- When Sorted gave up on a stalled download, Windows went on trying in the background. It now stops too.
 - With **Ask for permission only once** on, an app's own entry in the Share or right-click menu could stay on its old version. It's now updated along with the app.
 
 ## [0.1.0-beta.6] - 2026-12-27

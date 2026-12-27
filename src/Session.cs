@@ -308,6 +308,13 @@ namespace Sorted {
 
         public void Retry(AppItem app) { if (Screen == Screen.Summary && app.CanRetry) Start(new List<AppItem> { app }); }
 
+        /// <summary>Goes on without an app that is still downloading.</summary>
+        public void Skip(AppItem app) {
+            if (Screen != Screen.Updating || app != current || !app.CanSkip) return;
+            app.Skip(); Say = "Skipping " + app.Name; Describe();
+            background(engine.Skip);
+        }
+
         /// <summary>The window wants to close. False means the user is asked first.</summary>
         public bool MayClose() {
             if (Screen != Screen.Updating) return true;
@@ -532,7 +539,7 @@ namespace Sorted {
 
         void DescribeSummary() {
             Func<Outcome, List<AppItem>> by = o => Run.Where(a => a.Outcome == o).ToList();
-            List<AppItem> open = by(Outcome.WasOpen), failed = by(Outcome.Failed), refused = by(Outcome.NoPermission), stopped = by(Outcome.Stopped), restart = by(Outcome.NeedsRestart);
+            List<AppItem> open = by(Outcome.WasOpen), failed = by(Outcome.Failed), refused = by(Outcome.NoPermission), stopped = by(Outcome.Stopped).Where(a => !a.LetGo).ToList(), let = by(Outcome.Stopped).Where(a => a.LetGo).ToList(), restart = by(Outcome.NeedsRestart);
             int done = by(Outcome.Updated).Count + restart.Count, n = Run.Count;
             var left = items.Where(a => a.Live && a.CanPick).ToList();
             var head = done == 0 ? "Nothing was updated" : done < n ? done + " of " + n + " apps updated" : n == 1 ? Run[0].Name + " updated" : n + " apps updated";
@@ -543,6 +550,7 @@ namespace Sorted {
             if (failed.Count > 0) say.Add(Names(failed, 2) + " couldn\u2019t be updated.");
             if (open.Count > 0) say.Add(Names(open, 2) + (open.Count == 1 ? " was open, so it was skipped." : " were open, so they were skipped."));
             if (refused.Count > 0) say.Add(Names(refused, 2) + (refused.Count == 1 ? " still needs permission." : " still need permission."));
+            if (let.Count > 0) say.Add("You skipped " + Names(let, 2) + ".");
             if (stopped.Count > 0) say.Add("You stopped early, so " + Count(stopped.Count, "app was", "apps were") + " skipped.");
             if (restart.Count == 0 && done > 0) say.Add("No\u00A0restart\u00A0needed."); // stays together when the line wraps
             if (done == n && left.Count > 0) say.Add(left.Count + (left.All(a => a.Group == Group.Check) ? " more to check before updating." : " more waiting."));

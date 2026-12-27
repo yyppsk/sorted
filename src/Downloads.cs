@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Management;
+using System.Runtime.InteropServices;
 
 namespace Sorted {
     /// <summary>A file that Windows downloads, or just did. <see cref="Other"/> means for another program than winget.</summary>
@@ -41,6 +42,51 @@ namespace Sorted {
         }
         static volatile int service;
 
+        // ---------- stopping one ----------
+
+        /// <summary>
+        /// Drops what winget was downloading for this app, and says how many files that were. Ending winget isn't enough:
+        /// Windows goes on without it. Only the account that started a download may stop it.
+        /// </summary>
+        public static int Drop(string id) {
+            int dropped = 0;
+            try {
+                Guid c = new Guid("5b99fa76-721c-423c-adac-56d03c8a8007"), i = typeof(IManager).GUID; IManager manager; IEnumUnknown list;
+                Marshal.ThrowExceptionForHR(CoCreateInstance(ref c, IntPtr.Zero, 4, ref i, out manager));
+                Trust(manager, typeof(IManager)); manager.EnumDownloads(IntPtr.Zero, out list); Trust(list, typeof(IEnumUnknown));
+                object one; uint n;
+                while (list.Next(1, out one, out n) == 0 && n == 1) {
+                    try {
+                        var download = (IDownload)one; Trust(download, typeof(IDownload));
+                        object path; download.GetProperty(4, out path);
+                        if (!IsFor(path as string, id)) continue;
+                        download.Abort(); dropped++;
+                    } catch (Exception e) { Trace.WriteLine("drop: " + e.Message); } // finished in the meantime, or someone else's
+                }
+            } catch (Exception e) { Trace.WriteLine("drop: " + e.Message); } // then it finishes in the background, which is only a waste
+            return dropped;
+        }
+
+        /// <summary>winget saves an app's installer in its temporary folder, under WinGet\id.version.</summary>
+        public static bool IsFor(string path, string id) { return path != null && path.IndexOf(@"\WinGet\" + id + ".", StringComparison.OrdinalIgnoreCase) >= 0; }
+
+        [DllImport("ole32.dll")] static extern int CoCreateInstance(ref Guid clsid, IntPtr outer, uint context, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IManager manager);
+        [DllImport("ole32.dll")] static extern int CoSetProxyBlanket(IntPtr proxy, uint authentication, uint authorization, IntPtr name, uint level, uint impersonation, IntPtr identity, uint capabilities);
+
+        /// <summary>The service only acts for a caller it may impersonate.</summary>
+        static void Trust(object o, Type type) {
+            var p = Marshal.GetComInterfaceForObject(o, type);
+            try { Marshal.ThrowExceptionForHR(CoSetProxyBlanket(p, 0xFFFFFFFF, 0xFFFFFFFF, IntPtr.Zero, 0, 3, IntPtr.Zero, 0x20)); } finally { Marshal.Release(p); }
+        }
+
+        // From Windows' deliveryoptimization.h. The order matters
+        [ComImport, Guid("400E2D4A-1431-4C1A-A748-39CA472CFDB1"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IManager { void CreateDownload([MarshalAs(UnmanagedType.IUnknown)] out object download); void EnumDownloads(IntPtr category, out IEnumUnknown list); }
+        [ComImport, Guid("00000100-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IEnumUnknown { [PreserveSig] int Next(uint count, [MarshalAs(UnmanagedType.IUnknown)] out object one, out uint fetched); }
+        [ComImport, Guid("FBBD7FC0-C147-4727-A38D-827EF071EE77"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IDownload { void Start(IntPtr ranges); void Pause(); void Abort(); void Complete(); void GetStatus(IntPtr status); void GetProperty(int id, [MarshalAs(UnmanagedType.Struct)] out object value); }
+
         static List<T> Ask<T>(string where, string what, Func<ManagementObject, T> read) {
             using (var search = new ManagementObjectSearcher(where, what))
             using (var rows = search.Get()) return rows.Cast<ManagementObject>().Select(read).ToList();
@@ -63,6 +109,8 @@ namespace Sorted {
         public long Speed = -1;
         /// <summary>All that came in for this app so far, in complete pieces.</summary>
         public long Bytes;
+        /// <summary>Whether this download can still be let go. The engine fills it in.</summary>
+        public bool CanSkip;
     }
 
     /// <summary>
@@ -77,7 +125,7 @@ namespace Sorted {
         const long Sign = 16 * 1024;
 
         readonly Func<List<Download>> look; readonly Func<TimeSpan> now; readonly Func<long> traffic;
-        Dictionary<string, long> before; readonly Dictionary<string, long> came = new Dictionary<string, long>(); readonly HashSet<string> mine = new HashSet<string>();
+        Dictionary<string, long> before; readonly Dictionary<string, long> came = new Dictionary<string, long>(); readonly HashSet<string> mine = new HashSet<string>(), others = new HashSet<string>();
         readonly Queue<KeyValuePair<TimeSpan, long>> samples = new Queue<KeyValuePair<TimeSpan, long>>();
         Download last; long flowed, got, flow = -1, quietFlow; TimeSpan at, moved;
 
@@ -96,7 +144,10 @@ namespace Sorted {
             var all = look() ?? new List<Download>(); long wasFlow = flow, more; var was = at; flow = traffic(); at = now();
             more = flow >= 0 && wasFlow >= 0 ? Math.Max(0, flow - wasFlow) : 0;
             bool shared = all.Any(d => d.Other && d.Busy); all.RemoveAll(d => d.Other);
-            // What was there at the start belongs to an earlier app, unless it starts again
+            // What was there at the start belongs to an earlier app, unless it stops and starts again
+            if (before == null) others.UnionWith(all.Where(d => d.Busy).Select(d => d.Id));
+            foreach (var d in all.Where(d => !d.Busy && others.Remove(d.Id))) before[d.Id] = d.Got;
+            all.RemoveAll(d => others.Contains(d.Id));
             if (before == null) before = all.Where(d => !d.Busy).GroupBy(d => d.Id).ToDictionary(g => g.Key, g => g.Max(d => d.Got));
             foreach (var d in all) {
                 if (d.Busy) mine.Add(d.Id);
