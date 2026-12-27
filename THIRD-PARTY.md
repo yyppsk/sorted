@@ -6,6 +6,8 @@
 
 This file describes winget's API, so that the compiler and Windows know how to call it. It contains no program code. winget itself is not included: Sorted uses the copy already on your PC.
 
+The website in `site` uses two fonts, Inter and JetBrains Mono, cut down to the characters it needs. They are under the SIL Open Font License, in [site/fonts/LICENCE.txt](site/fonts/LICENCE.txt), and aren't part of the app.
+
 The installer is made with [Inno Setup](https://jrsoftware.org/isinfo.php), copyright Jordan Russell and Martijn Laan, under the [Inno Setup License](https://jrsoftware.org/files/is/license.txt).
 
 ## winget-cli licence

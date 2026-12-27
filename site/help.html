@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Help with Sorted</title>
+  <meta name="description" content="Install Sorted, use it, fix a problem, or remove it.">
+  <meta name="theme-color" content="#fafafa">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Help with Sorted">
+  <meta property="og:description" content="Install Sorted, use it, fix a problem, or remove it.">
+  <meta property="og:url" content="@URL@help.html">
+  <meta property="og:image" content="@URL@images/share.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="@URL@help.html">
+  <link rel="icon" href="images/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/mono.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="wrap">
+      <a href="index.html" aria-label="Sorted, home">@LOGO@</a>
+      <nav aria-label="Main"><a href="index.html#questions">Questions</a><a href="help.html" aria-current="page">Help</a></nav>
+    </div>
+  </header>
+
+  <main class="help wrap">
+    <div class="side">
+      <h1>Help.</h1>
+      <nav aria-label="On this page">
+@CONTENTS@
+      </nav>
+    </div>
+    <!-- Written in docs/wiki and put here by build.ps1, so there is one text to keep right -->
+    <article class="guide">
+@GUIDE@
+    </article>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap"><span class="label">Sorted @VERSION@</span><nav aria-label="More"><a class="label" href="@DOWNLOAD@">Download</a><a class="label" href="https://github.com/yyppsk/sorted/blob/main/CHANGELOG.md">What’s new</a><a class="label" href="https://github.com/yyppsk/sorted">GitHub</a></nav></div>
+  </footer>
+</body>
+</html>

@@ -21,7 +21,9 @@ Both ways use the same settings and history, so you can switch.
 
 Sorted isn't signed yet, so SmartScreen may say **Windows protected your PC**. That means Windows doesn't know the program, not that it found something wrong. If you downloaded it from the Releases page above, choose **More info**, then **Run anyway**.
 
-To make sure the download is the one that was released, compare its fingerprint with the `.sha256` file next to it:
+### Check the download
+
+To make sure it's the file that was released, compare its fingerprint with the `.sha256` file next to it on the Releases page:
 
 ```powershell
 Get-FileHash .\Sorted-*
