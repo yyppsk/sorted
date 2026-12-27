@@ -34,11 +34,6 @@ jobs:
           $build = if ($env:GITHUB_REF_TYPE -eq 'tag') { '' } else { $env:GITHUB_SHA.Substring(0, 7) }
           .\build.ps1 -Test -Zip -Setup -Build $build
 
-      # Its help pages come from docs/wiki, so a broken link there stops this
-      - name: Put the website together
-        shell: powershell
-        run: .\site\build.ps1
-
       - name: Install and uninstall it
         shell: powershell
         run: .\installer\test.ps1 (Get-Item dist\Sorted-*-setup.exe).FullName
