@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -28,6 +29,8 @@ namespace Sorted {
         public bool Animations = true, Sounds = true, CheckOnOpen = true, TickRoutine = true, TellNew = true, CheckDaily = false;
         /// <summary>The newer Sorted that the user put out of sight on Home.</summary>
         public string HiddenVersion = "";
+        /// <summary>Bytes downloaded for updates so far.</summary>
+        public long Downloaded;
         public readonly List<SkippedApp> Skips = new List<SkippedApp>();
         /// <summary>Newest first.</summary>
         public readonly List<PastRun> Runs = new List<PastRun>();
@@ -53,6 +56,7 @@ namespace Sorted {
                 var theme = Text(set, "theme"); if (theme == "light" || theme == "dark") Theme = theme;
                 Animations = Text(set, "animations") != "off"; Sounds = Text(set, "sounds") != "off"; CheckOnOpen = Text(set, "checkOnOpen") != "off"; TickRoutine = Text(set, "tickRoutine") != "off";
                 TellNew = Text(set, "tellNew") != "off"; CheckDaily = Text(set, "checkDaily") == "on"; HiddenVersion = Text(set, "hiddenVersion");
+                long.TryParse(Text(set, "downloaded"), NumberStyles.None, CultureInfo.InvariantCulture, out Downloaded);
             }
             foreach (var e in root.Elements("skip")) if (Text(e, "id") != "") Skips.Add(new SkippedApp { Id = Text(e, "id"), Name = Text(e, "name"), Version = Text(e, "version") });
             foreach (var r in root.Elements("run"))
@@ -68,7 +72,7 @@ namespace Sorted {
             if (folder == null) return true;
             try {
                 var root = new XElement("sorted",
-                    new XElement("settings", Pair("theme", Theme), Pair("animations", OnOff(Animations)), Pair("sounds", OnOff(Sounds)), Pair("checkOnOpen", OnOff(CheckOnOpen)), Pair("tickRoutine", OnOff(TickRoutine)), Pair("tellNew", OnOff(TellNew)), Pair("checkDaily", OnOff(CheckDaily)), Pair("hiddenVersion", HiddenVersion)),
+                    new XElement("settings", Pair("theme", Theme), Pair("animations", OnOff(Animations)), Pair("sounds", OnOff(Sounds)), Pair("checkOnOpen", OnOff(CheckOnOpen)), Pair("tickRoutine", OnOff(TickRoutine)), Pair("tellNew", OnOff(TellNew)), Pair("checkDaily", OnOff(CheckDaily)), Pair("hiddenVersion", HiddenVersion), Pair("downloaded", Downloaded.ToString(CultureInfo.InvariantCulture))),
                     Skips.Select(s => new XElement("skip", Pair("id", s.Id), Pair("name", s.Name), Pair("version", s.Version))),
                     Runs.Select(r => new XElement("run", Pair("when", XmlConvert.ToString(r.When, XmlDateTimeSerializationMode.Local)),
                         r.Apps.Select(a => new XElement("app", Pair("id", a.Id), Pair("name", a.Name), Pair("from", a.From), Pair("to", a.To), Pair("ok", a.Ok ? "yes" : "no"), Pair("note", a.Note))))));

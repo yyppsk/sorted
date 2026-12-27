@@ -19,6 +19,7 @@ MainWindow  ──  Session  ──  WingetEngine  ──  winget (your own righ
 | `WingetEngine.cs` | Asks winget for updates and runs them |
 | `WingetText.cs` | Reads winget's text output and exit codes |
 | `Rules.cs`, `rules.txt` | Decide which group an app belongs in |
+| `Downloads.cs` | Follows winget's downloads: how far, how fast, and whether one stalled |
 | `Helper.cs` | The part that runs as admin |
 | `Daily.cs` | Looks once a day, for those who want it: the scheduled task and the notification |
 | `Quiet.cs` | Sets up, starts and removes the helper that asks for permission only once |

@@ -103,6 +103,8 @@ namespace Sorted.Tests {
             Check.Equal("", Ids(Header + Dashes + "Some App   Publisher.VeryLongNa\u2026   1.0   1.1   winget\r\n"));
         }
 
+        public static void KnowsItself() { Check.True(WingetText.IsSorted("yyppsk.Sorted") && WingetText.IsSorted("YYPPSK.sorted") && !WingetText.IsSorted("Other.Sorted"), "only Sorted itself"); }
+
         public static void SafeIds() {
             foreach (var id in new[] { "FiloSottile.age", "Microsoft.VCRedist.2015+.x64", "PostgreSQL.PostgreSQL.18", "Oracle.OCI-CLI", "7zip.7zip", "Foo.Bar_Baz", "\u00C9diteur.Appli" })
                 Check.True(WingetText.IsSafeId(id), id + " should be fine");
@@ -122,6 +124,7 @@ namespace Sorted.Tests {
             Is(0x8A150103, Outcome.WasOpen, "");
             Is(0x8A150111, Outcome.WasOpen, "");
             Is(0x8A150008, Outcome.Failed, "Download failed");
+            Is(unchecked((uint)Winget.Stalled), Outcome.Failed, "The download stalled");
             Is(0x8A150011, Outcome.Failed, "Blocked: the download didn\u2019t match");
             Is(0x8A150014, Outcome.Failed, "winget couldn\u2019t find it");
             Is(0x8A15002B, Outcome.Failed, "No update fits this install");

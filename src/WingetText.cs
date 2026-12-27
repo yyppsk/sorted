@@ -16,6 +16,9 @@ namespace Sorted {
 
         public static bool IsNoise(string line) { return !line.Any(char.IsLetterOrDigit) || line.Any(c => c >= '\u2580' && c <= '\u259F'); }
 
+        /// <summary>Sorted updates itself. In a run it would have to close halfway, so it stays out of its own list.</summary>
+        public static bool IsSorted(string id) { return string.Equals(id, "yyppsk.Sorted", StringComparison.OrdinalIgnoreCase); }
+
         /// <summary>
         /// Apps in the main table of "winget upgrade". winget can add a second table, introduced by a sentence,
         /// for apps it only updates when asked by name. Those are left out here on purpose.
@@ -49,6 +52,7 @@ namespace Sorted {
                 case 0x8A150109: case 0x8A15010B: r.Outcome = Outcome.NeedsRestart; break;
                 case 0x8A150101: case 0x8A150103: case 0x8A150111: r.Outcome = Outcome.WasOpen; break;
                 case 0x8A150008: r.Problem = "Download failed"; break;
+                case unchecked((uint)Winget.Stalled): r.Problem = "The download stalled"; break;
                 case 0x8A150011: r.Problem = "Blocked: the download didn\u2019t match"; break;
                 case 0x8A150014: r.Problem = "winget couldn\u2019t find it"; break;
                 case 0x8A15002B: r.Problem = "No update fits this install"; break;

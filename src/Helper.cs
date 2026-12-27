@@ -132,7 +132,7 @@ namespace Sorted {
                     var id = request.StartsWith("upgrade ") ? request.Substring(8) : null;
                     if (!WingetText.IsSafeId(id)) { say("exit -1"); continue; }
                     int code;
-                    try { code = quiet && !Guarded.App(Winget.Names(id)) ? AskFirst : Winget.Run(Winget.UpgradeArguments(id), line => say("line " + line), quiet).ExitCode; }
+                    try { code = quiet && !Guarded.App(Winget.Names(id)) ? AskFirst : Winget.Upgrade(id, line => say("line " + line), quiet).ExitCode; }
                     catch (Exception e) { say("line " + e.Message); code = -1; }
                     say("exit " + code);
                 }
