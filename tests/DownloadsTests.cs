@@ -67,9 +67,9 @@ namespace Sorted.Tests {
         }
 
         public static void NeverStopsWhileAnInstallerRuns() {
-            var o = Winget.Follow(Program("cmd.exe", "/d /c ping -n 4 127.0.0.1 & exit 7"), null, Hopeless(), 50);
+            var o = Winget.Follow(Program("cmd.exe", "/d /c ping -n 6 127.0.0.1 & exit 7"), null, Hopeless(), 2000); // by then the inner program runs
             Check.True(o.ExitCode == 7 || o.ExitCode == Winget.Stalled, "exit code " + o.ExitCode);
-            Check.True(o.Text.Split('\n').Length > 6, "the inner program should have finished: " + o.Text);
+            Check.True(o.Text.Split('\n').Length > 8, "the inner program should have finished: " + o.Text);
         }
 
         public static void LetsGoOfADownloadNobodyWantsAnyMore() {
@@ -92,8 +92,9 @@ namespace Sorted.Tests {
         public static void SkippingNeverStopsAnInstaller() {
             var done = new Download { Id = "a", Got = 2, Size = 2 };
             Check.Equal(0, Winget.Follow(Program("ping.exe", "-n 3 127.0.0.1"), null, Watch(() => done), 50, new ManualResetEvent(true)).ExitCode, "all is in");
-            var o = Winget.Follow(Program("cmd.exe", "/d /c ping -n 4 127.0.0.1 & exit 7"), null, Watch(() => new Download { Id = "a", Got = 1, Size = 2, Busy = true }), 50, new ManualResetEvent(true));
-            Check.True(o.Text.Split('\n').Length > 6, "the inner program should have finished: " + o.Text);
+            var time = Stopwatch.StartNew(); // by then the inner program runs
+            var o = Winget.Follow(Program("cmd.exe", "/d /c ping -n 6 127.0.0.1 & exit 7"), null, Watch(() => time.Elapsed.TotalSeconds < 2 ? null : new Download { Id = "a", Got = 1, Size = 2, Busy = true }), 50, new ManualResetEvent(true));
+            Check.True(o.Text.Split('\n').Length > 8, "the inner program should have finished: " + o.Text);
         }
 
         /// <summary>Windows needs a moment to forget a download that was dropped. The next app must not wait for it.</summary>
