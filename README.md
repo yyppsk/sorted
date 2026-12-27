@@ -38,8 +38,14 @@ You need 64-bit Windows 10 or 11 with winget, which most PCs already have. Rathe
 - **You know why.** "PostgreSQL 17: Holds your databases. Back them up first." No guessing from version numbers.
 - **You can walk away.** Let Sorted [ask for permission once](docs/wiki/using.md#ask-for-permission-only-once), and most updates stop interrupting you with Windows prompts.
 - **It can give you a nudge.** Turn on the [daily check](docs/wiki/using.md#check-daily) and you'll get a notification when something new is out. Nothing runs in between.
-- **Not interested? Skip it.** Hide one version, or never hear about that app again.
-- **You see how it went.** What updated, what didn't, why, and a button to try again.
+- **Not interested? Hide it.** One version, or that app for good.
+- **Slow download? Skip it.** The rest carries on, and it'll be there next time.
+- **No mystery failures.** If something didn't update, you'll know why.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/showcase/progress-dark.png">
+  <img src="docs/showcase/progress-light.png" alt="Sorted updating Firefox, 72% downloaded" width="100%">
+</picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/showcase/summary-dark.png">

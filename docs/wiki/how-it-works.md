@@ -23,6 +23,7 @@ MainWindow  ──  Session  ──  WingetEngine  ──  winget (your own righ
 | `Helper.cs` | The part that runs as admin |
 | `Daily.cs` | Looks once a day, for those who want it: the scheduled task and the notification |
 | `Quiet.cs` | Sets up, starts and removes the helper that asks for permission only once |
+| `AccountParts.cs` | Adds the parts of an app that belong to your account, when its installer couldn't |
 | `Guarded.cs` | Checks that only administrators can change an app, before it is updated without asking |
 | `Releases.cs`, `Updater.cs` | Find out whether there is a newer Sorted, and install it |
 | `Store.cs` | Settings, skipped apps and history |
@@ -63,7 +64,7 @@ winget's file checks stay on.
 
 The window never runs as admin. When a run has apps that need admin rights, Sorted starts a second copy of itself with `--helper`, and Windows asks you once. The two talk over a private pipe until the run ends.
 
-- The helper takes one kind of request, `upgrade <id>`. It refuses anything else.
+- The helper takes one kind of request, `upgrade <id>`. While that downloads, it also listens for `skip`. It refuses anything else.
 - It checks the ID itself. An ID can't start with a dash, so it can't pass as an option.
 - It builds the winget command itself, and only uses the winget in Windows' protected folder.
 - The pipe has a random name, refuses network connections, and only lets in you and administrators.
@@ -86,7 +87,18 @@ With **Ask for permission only once**, a scheduled task starts the helper instea
 
 One thing is left: Sorted isn't signed yet. When the user turns this on, the helper becomes a copy of the `Sorted.exe` on disk, so a program that had already replaced that file would be let in. The normal prompt has the same weakness, but only for one run.
 
-The helper stays the same when Sorted is updated, because replacing it would need permission again. Both sides start with `sorted 1`. If a new Sorted needs a different helper, that number has to change, and Sorted then goes back to the prompt until the user turns the setting off and on. `remove` has to keep working in every version, whatever the number, or old helpers could never be taken away.
+The helper stays the same when Sorted is updated, because replacing it would need permission again. Both sides start with `sorted 1`. For something small and new, the window asks first, such as `can skip`: an older helper answers that with `exit -1`, like anything it doesn't know, and the window then does without. If a new Sorted needs a different helper, that number has to change, and Sorted then goes back to the prompt until the user turns the setting off and on. `remove` has to keep working in every version, whatever the number, or old helpers could never be taken away.
+
+### Parts that belong to your account
+
+Some apps have a small package that Windows keeps for each account, such as an entry in the Share menu. An installer can only add it for the account it runs as, and with the helper above that isn't yours. The new package is then in the app's folder, but your account still has the old one.
+
+`AccountParts.cs` finishes that from the window, which has your rights and no more. The helper has no part in it.
+
+- It notes which of these packages you have before an app updates, and looks again afterwards.
+- It only adds one you already had, from the same folder, name and publisher, and only if this update brought a newer one or took the old one away.
+- Windows checks the publisher's signature. If the old one is in use, Windows waits until it isn't.
+- If it doesn't work, the app still counts as updated, because it is.
 
 ## A newer Sorted
 

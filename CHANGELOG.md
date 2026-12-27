@@ -4,6 +4,19 @@ What changed in each release, for the people who use Sorted. The newest is first
 
 ## [Unreleased]
 
+## [0.1.0-beta.7] - 2026-12-27
+
+If you use **Ask for permission only once**, turn it off and on again after this update. Then you can skip every app, and a stuck download can't hold up the rest.
+
+### Added
+
+- **Skip a slow download.** Sorted goes on with the next app, and the skipped one stays in your list for another time.
+
+### Fixed
+
+- When Sorted gave up on a stalled download, Windows went on trying in the background. It now stops too.
+- With **Ask for permission only once** on, an app's own entry in the Share or right-click menu could stay on its old version. It's now updated along with the app.
+
 ## [0.1.0-beta.6] - 2026-12-27
 
 Download progress now works for small apps as well.

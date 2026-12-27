@@ -219,9 +219,9 @@ namespace Sorted.Tests {
             e.Open.Add("Discord");
             if (what == "restart") { e.Open.Clear(); foreach (var a in e.Updates.Where(a => a.Name.Contains("Visual C++"))) e.Results[a.Id] = new UpgradeResult { Outcome = Outcome.NeedsRestart }; }
             if (what == "updating" || what == "closing") e.OnUpgrade = a => frozen = a.Id == "Firefox";
-            if (what == "downloading") e.OnDownload = d => { if (e.Times("upgrade Firefox") > 0) { d(new DownloadState { Percent = 72, Speed = 4509715 }); frozen = true; } };
-            if (what == "connecting") e.OnDownload = d => { if (e.Times("upgrade Firefox") > 0) { d(new DownloadState { Started = true, Connecting = true }); frozen = true; } };
-            if (what == "stalled") e.OnDownload = d => { if (e.Times("upgrade Firefox") > 0) { d(new DownloadState { Percent = 72, Stalled = true, Speed = 0 }); frozen = true; } };
+            if (what == "downloading") e.OnDownload = d => { if (e.Times("upgrade Firefox") > 0) { d(new DownloadState { Percent = 72, Speed = 4509715, CanSkip = true }); frozen = true; } };
+            if (what == "connecting") e.OnDownload = d => { if (e.Times("upgrade Firefox") > 0) { d(new DownloadState { Started = true, Connecting = true, CanSkip = true }); frozen = true; } };
+            if (what == "stalled") e.OnDownload = d => { if (e.Times("upgrade Firefox") > 0) { d(new DownloadState { Percent = 72, Stalled = true, Speed = 0, CanSkip = true }); frozen = true; } };
             if (what == "checking" && page == "home") frozen = true;
             if (what == "new") s.AskReleases = () => "[{\"tag_name\":\"v99.0.0\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"Sorted-99.0.0-setup.exe\"}]}]";
             if (what != "idle") s.Check();

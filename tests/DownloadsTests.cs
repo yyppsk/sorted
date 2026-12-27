@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Text;
+using System.Threading;
 
 namespace Sorted.Tests {
     static class DownloadsTests {
@@ -53,7 +54,7 @@ namespace Sorted.Tests {
         }
 
         public static void ASlowLineIsNotHopeless() {
-            var time = TimeSpan.Zero; long flow = 0; var w = new DownloadWatch(() => new List<Download> { new Download { Id = "a", Size = 50 << 20, Busy = true } }, () => time, () => flow);
+            var time = TimeSpan.Zero; long flow = 0; var rows = new List<Download>(); var w = new DownloadWatch(() => rows, () => time, () => flow); w.Look(); rows.Add(new Download { Id = "a", Size = 50 << 20, Busy = true });
             for (int i = 0; i < 400; i++) { w.Look(); Check.True(!w.Hopeless && !w.State.Stalled, "after " + time); time += TimeSpan.FromSeconds(5); flow += 5 * 4096; } // 4 KB/s, and not one piece complete
             time += TimeSpan.FromSeconds(31); w.Look(); w.Look(); Check.True(!w.State.Stalled, "that last bit still came in"); time += TimeSpan.FromMinutes(11); w.Look(); Check.True(w.Hopeless, "now it stopped");
         }
@@ -66,15 +67,67 @@ namespace Sorted.Tests {
         }
 
         public static void NeverStopsWhileAnInstallerRuns() {
-            var o = Winget.Follow(Program("cmd.exe", "/d /c ping -n 4 127.0.0.1 & exit 7"), null, Hopeless(), 50);
+            var o = Winget.Follow(Program("cmd.exe", "/d /c ping -n 6 127.0.0.1 & exit 7"), null, Hopeless(), 2000); // by then the inner program runs
             Check.True(o.ExitCode == 7 || o.ExitCode == Winget.Stalled, "exit code " + o.ExitCode);
-            Check.True(o.Text.Split('\n').Length > 6, "the inner program should have finished: " + o.Text);
+            Check.True(o.Text.Split('\n').Length > 8, "the inner program should have finished: " + o.Text);
+        }
+
+        public static void LetsGoOfADownloadNobodyWantsAnyMore() {
+            var time = Stopwatch.StartNew(); var row = new Download { Id = "a", Got = 1, Size = 2, Busy = true };
+            // Asked before the download has even started
+            Check.Equal(Winget.Skipped, Winget.Follow(Program("ping.exe", "-n 60 127.0.0.1"), null, Watch(() => time.Elapsed.TotalSeconds < 1 ? null : row), 60000, new ManualResetEvent(true)).ExitCode);
+            Check.True(time.Elapsed.TotalSeconds > 1 && time.Elapsed.TotalSeconds < 20, "it should stop as soon as it can, not after " + time.Elapsed);
+            Check.Equal(Outcome.Stopped, WingetText.FromExit(Winget.Skipped, "x").Outcome);
+        }
+
+        public static void SkippingGoesByWhatTheServiceSays() {
+            var time = Stopwatch.StartNew(); int asked = 0; var busy = new Download { Id = "a", Got = 1, Size = 2, Busy = true };
+            Check.Equal(Winget.Skipped, Winget.Follow(Program("ping.exe", "-n 60 127.0.0.1"), null, Watch(() => null), 60000, new ManualResetEvent(true), () => ++asked > 3).ExitCode, "the list is behind");
+            Check.True(time.Elapsed.TotalSeconds < 15, "it took " + time.Elapsed);
+            Check.Equal(0, Winget.Follow(Program("ping.exe", "-n 3 127.0.0.1"), null, Watch(() => busy), 50, new ManualResetEvent(true), () => false).ExitCode, "another app's download");
+            Check.Equal(Winget.Skipped, Winget.Follow(Program("ping.exe", "-n 60 127.0.0.1"), null, Watch(() => busy), 50, new ManualResetEvent(true), () => null).ExitCode, "no answer");
+            Check.Equal((bool?)false, Downloads.Underway("No.Such.App"));
+        }
+
+        public static void SkippingNeverStopsAnInstaller() {
+            var done = new Download { Id = "a", Got = 2, Size = 2 };
+            Check.Equal(0, Winget.Follow(Program("ping.exe", "-n 3 127.0.0.1"), null, Watch(() => done), 50, new ManualResetEvent(true)).ExitCode, "all is in");
+            var time = Stopwatch.StartNew(); // by then the inner program runs
+            var o = Winget.Follow(Program("cmd.exe", "/d /c ping -n 6 127.0.0.1 & exit 7"), null, Watch(() => time.Elapsed.TotalSeconds < 2 ? null : new Download { Id = "a", Got = 1, Size = 2, Busy = true }), 50, new ManualResetEvent(true));
+            Check.True(o.Text.Split('\n').Length > 8, "the inner program should have finished: " + o.Text);
+        }
+
+        /// <summary>Windows needs a moment to forget a download that was dropped. The next app must not wait for it.</summary>
+        public static void WhatAnotherAppLeftBehindIsIgnored() {
+            var left = new Download { Id = "left", Got = 10, Size = 100, Busy = true }; var rows = new List<Download> { left }; var time = TimeSpan.Zero; var w = new DownloadWatch(() => rows.ToList(), () => time);
+            Action<int, bool> after = (percent, started) => { time += TimeSpan.FromSeconds(1); w.Look(); Check.Equal(percent + " " + started, w.State.Percent + " " + w.State.Started, "after " + time); };
+            after(-1, false); rows.Add(new Download { Id = "a", Got = 30, Size = 100, Busy = true }); after(30, true); left.Got = 20; after(30, true); left.Busy = false; after(30, true);
+            rows.RemoveAt(1); after(-1, false); left.Busy = true; left.Got = 40; after(20, true); // tried again
+        }
+
+        /// <summary>What Windows really said when a 24 MB download was skipped and then tried again.</summary>
+        public static void ASecondTryCountsFromNothing() {
+            var d = new Download { Id = "a", Got = 20, Size = 24 }; var w = new DownloadWatch(() => new List<Download> { d }); w.Look(); Check.Equal(false, w.State.Started, "the first try is over");
+            Action<bool, long, string> after = (busy, got, what) => { d = new Download { Id = "a", Got = got, Size = 24, Busy = busy }; w.Look(); Check.Equal(what, w.State.Percent + (w.State.Started ? " going" : "") + (w.State.Done ? " done" : ""), "at " + got); };
+            after(true, 20, "-1 going"); after(true, 26, "25 going"); after(true, 38, "75 going"); after(false, 44, "-1 done"); Check.Equal(24L, w.State.Bytes);
+        }
+
+        public static void OnlyThatAppsDownloadIsDropped() {
+            const string temp = @"C:\Users\me\AppData\Local\Temp\WinGet\";
+            Check.True(Downloads.IsFor(temp + @"Some.App.1.2.3\abc", "Some.App"), "its own"); Check.True(Downloads.IsFor(temp + @"some.app.1.2.3\abc", "Some.App"), "in any case"); Check.True(Downloads.IsFor(@"C:\Windows\SystemTemp\WinGet\defaultState\Some.App.1.2.3\abc", "Some.App"), "the system account's");
+            foreach (var other in new[] { null, "", temp + @"Some.App2.1.0\abc", temp + @"Other.Some.App.1\abc", @"C:\Windows\SoftwareDistribution\Some.App.1\x" }) Check.Equal(false, Downloads.IsFor(other, "Some.App"), other);
+            Check.Equal(0, Downloads.Drop("No.Such.App"), "nothing to drop");
+        }
+
+        static DownloadWatch Watch(Func<Download> row) {
+            bool first = true; // what's there at the first look belongs to someone else
+            return new DownloadWatch(() => { var d = first ? null : row(); first = false; return d == null ? new List<Download>() : new List<Download> { d }; });
         }
 
         public static void AskingWindowsIsHarmless() { Downloads.All(); Downloads.Traffic(); }
 
         static DownloadWatch Hopeless() {
-            int hours = 0; return new DownloadWatch(() => new List<Download> { new Download { Id = "a", Got = 1, Size = 2, Busy = true } }, () => TimeSpan.FromHours(hours++));
+            int hours = 0; return new DownloadWatch(() => hours == 0 ? new List<Download>() : new List<Download> { new Download { Id = "a", Got = 1, Size = 2, Busy = true } }, () => TimeSpan.FromHours(hours++));
         }
         static ProcessStartInfo Program(string name, string arguments) {
             return new ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, name), arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.ASCII };

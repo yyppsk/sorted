@@ -41,6 +41,9 @@ namespace Sorted.Tests {
                 }
                 foreach (var request in new[] { "", "format-disk", "UPGRADE No.Such.App", "install No.Such.App", "uninstall No.Such.App", "upgrade", " upgrade No.Such.App", "remove" })
                     Check.Equal("exit -1", Ask(reader, writer, request), "'" + request + "'");
+                Check.Equal("exit 1", Ask(reader, writer, "can skip"), "it can skip");
+                writer.WriteLine("skip"); // comes too late, so there's nothing to answer
+                Check.Equal("exit 1", Ask(reader, writer, "can skip"), "and still listens");
                 pipe.Dispose();
                 Check.True(served.Wait(5000), "the helper should stop when the window goes away");
                 Check.Equal(0, served.Result, "exit code");

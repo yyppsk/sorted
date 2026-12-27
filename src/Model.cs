@@ -61,16 +61,24 @@ namespace Sorted {
         public string MoreName { get { return "More for " + Name; } }
 
         Outcome outcome;
-        public Outcome Outcome { get { return outcome; } set { if (outcome != value) { percent = -1; step = Ready; } outcome = value; Changed(); } }
+        public Outcome Outcome { get { return outcome; } set { if (outcome != value) { percent = -1; step = Ready; canSkip = false; } if (value != Outcome.Downloading && value != Outcome.Stopped) LetGo = false; outcome = value; Changed(); } }
         const string Ready = "Getting ready";
         int percent = -1; string step = Ready;
         /// <summary>Takes in how the download goes. True when there is something new to show.</summary>
         public bool Downloaded(DownloadState s) {
             if (outcome != Outcome.Downloading) return false;
-            var next = s.Percent >= 0 ? (s.Stalled ? "Download stalled at " : "Downloading, ") + s.Percent + "%" : s.Connecting ? (s.Stalled ? "Still connecting" : "Connecting") : s.Started ? "Downloading" : Ready;
+            if (canSkip != s.CanSkip) { canSkip = s.CanSkip; Changed("CanSkip"); }
+            var next = LetGo ? "Skipping" : s.Percent >= 0 ? (s.Stalled ? "Download stalled at " : "Downloading, ") + s.Percent + "%" : s.Connecting ? (s.Stalled ? "Still connecting" : "Connecting") : s.Started ? "Downloading" : Ready;
             if (next == step) return false;
             step = next; percent = s.Percent; Changed("Note"); return true;
         }
+        bool canSkip;
+        /// <summary>The user chose to go on without this app while it was downloading. It stays in the list for another time.</summary>
+        public bool LetGo { get; private set; }
+        public bool CanSkip { get { return outcome == Outcome.Downloading && canSkip && !LetGo; } }
+        public string SkipName { get { return "Skip " + Name + " for now"; } }
+        public void Skip() { LetGo = true; step = "Skipping"; percent = -1; Changed(); }
+
         /// <summary>How much of this app's update is done, from 0 to 1. Installers don't say how far they are.</summary>
         public double Part { get { return outcome == Outcome.Installing ? 0.6 : outcome == Outcome.Downloading && percent > 0 ? 0.1 + 0.005 * percent : 0.1; } }
         /// <summary>A plain reason when the update failed.</summary>
@@ -88,7 +96,7 @@ namespace Sorted {
         public string Spoken { get { return Name + ", " + FromText + " to " + To + (HasWhy ? ". " + Why : ""); } }
         public string RetryName { get { return "Try " + Name + " again"; } }
         public bool CanRetry {
-            get { return Finished && (Outcome == Outcome.WasOpen || Outcome == Outcome.Failed || Outcome == Outcome.NoPermission); }
+            get { return Finished && (Outcome == Outcome.WasOpen || Outcome == Outcome.Failed || Outcome == Outcome.NoPermission || Outcome == Outcome.Stopped && LetGo); }
         }
         public string Note {
             get {
@@ -147,6 +155,8 @@ namespace Sorted {
         bool IsOpen(AppItem app);
         /// <param name="download">Hears about the download now and then, and once at the end.</param>
         UpgradeResult Upgrade(AppItem app, Action<Outcome> phase, Action<DownloadState> download);
+        /// <summary>Lets go of the app that is downloading now. Its update then ends as <see cref="Outcome.Stopped"/>, unless it's too late.</summary>
+        void Skip();
         /// <summary>Lets go of admin rights at the end of a run.</summary>
         void EndRun();
     }
