@@ -21,8 +21,8 @@
 <body>
   <header class="bar">
     <div class="wrap">
-      <svg class="logo" role="img" aria-label="Sorted" viewBox="0 -28 384 94"><path d="M30 0H54V14H16V14A14 14 0 0 1 30 0Z" fill="#E8A21C"/><path d="M8 18H34A20 20 0 0 1 54 38V38H28A20 20 0 0 1 8 18V18Z" fill="#45A58B"/><path d="M0 42H64V42A24 24 0 0 1 40 66H0V42Z" fill="#1D5B4C"/><path d="M106.0 0A33 33 0 0 0 106.0 66V48A15 15 0 0 1 106.0 18Z" fill="#151A18"/><path d="M110.0 0A33 33 0 0 1 110.0 66V48A15 15 0 0 0 110.0 18Z" fill="#151A18"/><path d="M152 0H170V66H152V0Z" fill="#151A18"/><path d="M174 0H195V0A21 21 0 0 1 174 21H174V0Z" fill="#151A18"/><path d="M202 -22H220V66H220A18 18 0 0 1 202 48V-22Z" fill="#151A18"/><path d="M224 0H241V18H224V0Z" fill="#151A18"/><path d="M224 48H241V48A18 18 0 0 1 223 66H224V48Z" fill="#151A18"/><path d="M283.0 0A33 33 0 0 0 283.0 66H311.0V48H283.0A15 15 0 0 1 283.0 18Z" fill="#151A18"/><path d="M287.0 0A33 33 0 0 1 320 33V39H287.0V27H302A15.6 12.0 0 0 0 287.0 18Z" fill="#151A18"/><path d="M362.0 0A33 33 0 0 0 362.0 66V48A15 15 0 0 1 362.0 18Z" fill="#151A18"/><path d="M366 -28H384V66H366V-28Z" fill="#151A18"/></svg>
-      <nav aria-label="Main"><a href="https://github.com/yyppsk/sorted/blob/main/docs/wiki/README.md">Guide</a><a href="https://github.com/yyppsk/sorted/blob/main/CHANGELOG.md">What’s new</a></nav>
+      @LOGO@
+      <nav aria-label="Main"><a href="#questions">Questions</a><a href="help.html">Help</a></nav>
     </div>
   </header>
 
@@ -31,10 +31,10 @@
       <div class="head">
         <h1><span>19 updates.</span> <span>5 need a look.</span></h1>
         <div>
-          <p class="lead">Sorted is a free Windows app that goes through them for you.</p>
-          <div class="buttons"><a class="button solid" href="@DOWNLOAD@">Download for Windows</a><a class="button outline" href="https://github.com/yyppsk/sorted">GitHub</a></div>
+          <p class="lead">Sorted updates your Windows apps, and tells you which ones to check first.</p>
+          <div class="buttons"><a class="button solid" href="@DOWNLOAD@">Download for Windows</a><a class="button outline desk" href="https://github.com/yyppsk/sorted">GitHub</a><a class="button outline phone" href="mailto:?subject=Sorted%20for%20Windows&amp;body=@URL@">Email the link</a></div>
         </div>
-        <p class="label">Beta<br>Open source<br>64-bit Windows</p>
+        <p class="label"><span>Free beta</span> <span>Open source</span> <span>64-bit Windows</span></p>
       </div>
 
       <div class="diagram">
@@ -179,6 +179,7 @@
             <div class="done"><span class="tile" style="background:#4b7f3e">B</span><b>Bitwarden</b><span class="version">2026.9.0 → 2026.10.1</span><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8.5 6 12l7.5-8"/></svg></div>
             <div class="done"><span class="tile" style="background:#356b8c">F</span><b>Firefox</b><span class="version">140.0.2 → 141.0</span><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8.5 6 12l7.5-8"/></svg></div>
             <div class="done"><span class="tile" style="background:#a8508f">G</span><b>Git</b><span class="version">2.46.0 → 2.47.1</span><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8.5 6 12l7.5-8"/></svg></div>
+            <div class="done rest">and 6 more</div>
           </div>
         </div>
       </div>
@@ -190,20 +191,38 @@
         <div><dt class="label">Account</dt><dd>None</dd></div>
         <div><dt class="label">Ads</dt><dd>None</dd></div>
         <div><dt class="label">Tracking</dt><dd>None</dd></div>
-        <div><dt class="label">Windows</dt><dd>10, 64-bit. Should work on 11 too.</dd></div>
-        <div><dt class="label">Signed</dt><dd>Not yet, so <a href="https://github.com/yyppsk/sorted/blob/main/docs/wiki/install.md#if-windows-warns-you">Windows may warn you</a>.</dd></div>
+        <div><dt class="label">Windows</dt><dd>10 or 11, 64-bit. Not tried on 11 yet.</dd></div>
+        <div><dt class="label">Updates</dt><dd>Apps you already have. Not Microsoft Store apps.</dd></div>
+        <div><dt class="label">Signed</dt><dd>Not yet, so <a href="help.html#if-windows-warns-you">Windows may warn you</a>.</dd></div>
         <div><dt class="label">Licence</dt><dd><a href="https://github.com/yyppsk/sorted/blob/main/LICENSE">MIT</a></dd></div>
       </dl>
     </section>
 
+    <section class="section wrap" id="questions">
+      <h2>Questions.</h2>
+      <div class="questions">
+        <details><summary>Windows says it protected my PC. Is something wrong?</summary><p>Windows shows that for programs it doesn’t know, and Sorted isn’t signed yet. If you downloaded it here, choose <b>More info</b>, then <b>Run anyway</b>. You can <a href="help.html#if-windows-warns-you">check the file</a> first.</p></details>
+        <details><summary>What is winget?</summary><p>Windows’ own tool for installing apps. Most PCs already have it. If yours doesn’t, get <b>App Installer</b> from the Microsoft Store.</p></details>
+        <details><summary>Does it update anything on its own?</summary><p>No. Nothing is installed until you press <b>Update</b>. That also accepts the licence terms of the apps you ticked.</p></details>
+        <details><summary>Will it close my apps?</summary><p>Never. An app that’s open when its turn comes is skipped, and you can try again.</p></details>
+        <details><summary>Is “Routine” the same as safe?</summary><p>No. It means nothing stood out. No tool can promise that an update won’t break something.</p></details>
+        <details><summary>Does it need admin rights?</summary><p>Not to install Sorted. For apps installed for everyone on the PC, Windows asks before each run, or <a href="help.html#ask-for-permission-only-once">only once</a> if you prefer.</p></details>
+        <details><summary>What does it send?</summary><p>Sorted asks GitHub if there’s a newer Sorted, with nothing about you or your apps. You can turn that off. winget downloads the updates.</p></details>
+        <details><summary>Why isn’t my app listed?</summary><p>Sorted shows apps that have an update in winget’s catalogue. Microsoft Store apps aren’t included, and neither are apps you’ve skipped or pinned.</p></details>
+        <details><summary>How do I remove it?</summary><p>Uninstall it in Windows’ <b>Settings &gt; Apps</b>. The apps you updated stay as they are.</p></details>
+        <p class="stuck">Something else? <a href="help.html">Look in Help</a>.</p>
+      </div>
+    </section>
+
     <section class="end wrap">
       <h2><a href="@DOWNLOAD@">Sorted-@VERSION@-setup.exe</a></h2>
-      <div class="buttons"><a class="button solid" href="@DOWNLOAD@">Download for Windows</a><a class="button outline" href="https://github.com/yyppsk/sorted">GitHub</a></div>
+      <div class="buttons"><a class="button solid" href="@DOWNLOAD@">Download for Windows</a><a class="button outline desk" href="https://github.com/yyppsk/sorted">GitHub</a><a class="button outline phone" href="mailto:?subject=Sorted%20for%20Windows&amp;body=@URL@">Email the link</a></div>
+      <p class="also">It’s a beta, so start with one or two small apps. Also as a <a href="@RELEASE@.zip">zip</a>, with <a href="help.html#check-the-download">checksums</a>.</p>
     </section>
   </main>
 
   <footer class="foot">
-    <div class="wrap"><span class="label">Apps shown are examples</span><a class="label" href="https://github.com/yyppsk/sorted/issues/new/choose">Report a problem</a></div>
+    <div class="wrap"><span class="label">Apps shown are examples</span><nav aria-label="More"><a class="label" href="help.html">Help</a><a class="label" href="https://github.com/yyppsk/sorted/blob/main/CHANGELOG.md">What’s new</a><a class="label" href="https://github.com/yyppsk/sorted">GitHub</a></nav></div>
   </footer>
 </body>
 </html>

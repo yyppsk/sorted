@@ -39,4 +39,6 @@ Sorted never shows a green check when it isn't sure, so you may see one of these
 
 ## Report it
 
-Open an issue with your Sorted version (at the bottom of **Settings**), your Windows version, and what `winget --version` says. Add the update summary if an update failed. It lists the apps in that run, so remove any you'd rather not share.
+[Open an issue](https://github.com/yyppsk/sorted/issues/new/choose) with your Sorted version (at the bottom of **Settings**), your Windows version, and what `winget --version` says. Add the update summary if an update failed. It lists the apps in that run, so remove any you'd rather not share. You need a free GitHub account.
+
+Found a security problem? Please [report it privately](https://github.com/yyppsk/sorted/security/advisories/new) instead.
