@@ -30,6 +30,8 @@ Sorted never shows a green check when it isn't sure, so you may see one of these
 
 ## Other questions
 
+**It stays on "Connecting" for a while.** The app's server is slow to answer. Sorted keeps trying for 10 minutes, then goes on with the next app.
+
 **An app shows up again right after I updated it.** Its installer may not have told Windows the new version. Restart the app, then your PC. If it stays, skip that version.
 
 **An app I have isn't in the list.** Sorted only shows apps that have an update in winget's own catalogue. It leaves out Microsoft Store apps, apps you've pinned, and apps you're skipping.

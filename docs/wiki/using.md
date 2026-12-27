@@ -28,7 +28,19 @@ An app lands in **Check before updating** when:
 2. Press **Update**. This also accepts the licence terms of those apps, so that installs don't stop to ask.
 3. If Windows asks for permission, choose **Yes**. It asks at most once per run, and only when an app is installed for everyone on the PC. You can also have it [ask only once](#ask-for-permission-only-once). If you choose **No**, those apps are left alone and the others still update.
 
-Each app shows how far its download is, or that it's still connecting. The speed is at the bottom of the sidebar, above everything Sorted has downloaded so far. A download that brings in nothing for 10 minutes is given up, and the next app goes on.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../showcase/progress-dark.png">
+  <img src="../showcase/progress-light.png" alt="Sorted updating Firefox, with its download at 72% and the speed in the corner" width="100%">
+</picture>
+
+While it runs, each app says what it's doing:
+
+- **Getting ready:** winget is finding out what to download.
+- **Connecting:** the app's server hasn't sent anything yet. Some take half a minute.
+- **Downloading, 72%:** the speed is at the bottom of the sidebar, above everything Sorted has downloaded so far. A small app can be done before you see a percentage.
+- **Installing:** installers don't say how far they are, so there's no percentage here.
+
+If nothing comes in for 10 minutes, Sorted gives up on that download and goes on with the next app.
 
 You can keep using your PC, or step away: it won't go to sleep by itself until the run is done. **Stop after this app** finishes the current install and skips the rest. If you close the window during an install, Sorted asks whether to keep going or close when the current app is done.
 
@@ -67,6 +79,8 @@ What it means:
 - The helper is a copy of the Sorted you have at that moment, so turn this on only if you got Sorted from its own releases page.
 - Installers run in the background, where nobody can see or answer a question. If one fails that way, **Try again** asks for permission and runs it the ordinary way. If one takes more than an hour, Sorted stops waiting for it.
 - A few installers ask Windows for permission themselves, whatever Sorted does.
+- Installers run as Windows here, not as you. A part that's only for your account, such as an app's entry in the Share menu, may stay on its old version. If that matters for an app, turn this off before you update it.
+- When Sorted updates itself, the helper stays as it was. Turn this off and on again if the release notes say so.
 
 Turn it off in the same place at any time. The helper then removes itself, and so it does when you uninstall Sorted. If it can't, Windows asks for permission to remove it.
 
