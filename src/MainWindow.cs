@@ -87,6 +87,7 @@ namespace Sorted {
                 case "SeeAll": session.Go(Page.History); break;
                 case "All": ((Section)button.DataContext).All(); break;
                 case "More": OpenMenu((Button)button); return;
+                case "Skip": session.Skip((AppItem)button.DataContext); break;
                 case "Retry": session.Retry((AppItem)button.DataContext); break;
                 case "StopSkipping": session.StopSkipping(((Line)button.DataContext).Id); break;
                 case "Undo": session.UndoToast(); break;

@@ -154,6 +154,7 @@ namespace Sorted {
                 var next = WingetText.Phase(line, current);
                 if (next.HasValue && next.Value != current) { current = next.Value; show(current); }
             };
+            skip.Reset(); throughHelper = app.AllUsers;
             show(Outcome.Downloading);
             var over = new ManualResetEvent(false); var watch = new DownloadWatch(Downloads.All, null, Downloads.Traffic);
             var watching = Task.Run(() => {
@@ -162,13 +163,15 @@ namespace Sorted {
                     watch.Look(); var state = watch.State;
                     // An app can bring a second download, such as something it needs
                     if (state.Done != wasDone && !ended) show(state.Done ? Outcome.Installing : Outcome.Downloading);
+                    var by = helper;
+                    state.CanSkip = state.Started && !state.Done && !ended && (!app.AllUsers || by != null && by.CanSkip);
                     wasDone = state.Done; state.Started |= current == Outcome.Downloading; download(state);
                     if (ended) return;
                 }
             });
             try {
                 var parts = app.AllUsers ? AccountParts.Look() : null;
-                int code = app.AllUsers ? helper.Upgrade(app.Id, onLine) : Winget.Upgrade(app.Id, onLine).ExitCode;
+                int code = app.AllUsers ? helper.Upgrade(app.Id, onLine) : Winget.Upgrade(app.Id, onLine, false, skip).ExitCode;
                 if (app.AllUsers && quietly && code == Helper.AskFirst) { needsUser.Add(app.Id); return new UpgradeResult { Outcome = Outcome.Failed, Problem = "It needs your permission", Detail = "Try again, and Windows will ask." }; }
                 var result = WingetText.FromExit(code, last);
                 if (app.AllUsers && quietly && result.Outcome == Outcome.Failed && current == Outcome.Installing) needsUser.Add(app.Id);
@@ -177,6 +180,14 @@ namespace Sorted {
             } catch (Exception e) {
                 return new UpgradeResult { Outcome = Outcome.Failed, Problem = "The update stopped unexpectedly", Detail = e.Message };
             } finally { over.Set(); watching.Wait(); over.Dispose(); }
+        }
+
+        readonly ManualResetEvent skip = new ManualResetEvent(false); volatile bool throughHelper;
+
+        public void Skip() {
+            if (!throughHelper) { skip.Set(); return; }
+            var by = helper;
+            try { if (by != null && by.CanSkip) by.Skip(); } catch (Exception e) { Trace.WriteLine("skip: " + e.Message); } // it just finished
         }
 
         public void EndRun() { if (helper != null) { helper.Dispose(); helper = null; } }
@@ -198,31 +209,45 @@ namespace Sorted {
 
         /// <summary>The answer for a download that was given up. winget itself would have waited for ever.</summary>
         public const int Stalled = -4;
+        /// <summary>The answer for a download that the user let go.</summary>
+        public const int Skipped = -5;
 
-        public static Output Upgrade(string id, Action<string> onLine, bool system = false) {
-            return Run(UpgradeArguments(id), onLine, system, new DownloadWatch(Downloads.All, null, Downloads.Traffic));
+        /// <param name="skip">Set when the user wants to go on without this app.</param>
+        public static Output Upgrade(string id, Action<string> onLine, bool system = false, WaitHandle skip = null) {
+            var done = Run(UpgradeArguments(id), onLine, system, new DownloadWatch(Downloads.All, null, Downloads.Traffic), skip, () => Downloads.Underway(id));
+            if (done.ExitCode == Stalled || done.ExitCode == Skipped) Downloads.Drop(id);
+            return done;
         }
 
         /// <param name="system">Running as the system account, for the helper that asks only once.</param>
-        public static Output Run(string arguments, Action<string> onLine, bool system = false, DownloadWatch watch = null) {
+        public static Output Run(string arguments, Action<string> onLine, bool system = false, DownloadWatch watch = null, WaitHandle skip = null, Func<bool?> underway = null) {
             var exe = system ? Quiet.Winget() : Native.ProtectedWinget();
             if (exe == null) throw new FileNotFoundException("winget is missing");
             var info = new ProcessStartInfo(exe, arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8, WorkingDirectory = Environment.SystemDirectory };
             if (system) Quiet.Prepare(info);
-            return Follow(info, onLine, watch, 5000);
+            return Follow(info, onLine, watch, 5000, skip, underway);
         }
 
-        /// <summary>Reads a program to its end, or until its download is hopeless.</summary>
-        public static Output Follow(ProcessStartInfo info, Action<string> onLine, DownloadWatch watch, int every) {
-            var text = new StringBuilder(); bool gaveUp = false;
+        /// <summary>Reads a program to its end, or until its download is hopeless or not wanted any more.</summary>
+        /// <param name="underway">Whether there is a download to let go of, or null when that isn't known. Then the watch has to tell.</param>
+        public static Output Follow(ProcessStartInfo info, Action<string> onLine, DownloadWatch watch, int every, WaitHandle skip = null, Func<bool?> underway = null) {
+            var text = new StringBuilder(); int? gaveUp = null;
+            if (watch != null) watch.Look(); // whatever is there by now belongs to something else
             using (var over = new ManualResetEvent(false))
             using (var p = Process.Start(info)) {
                 var guard = watch == null ? null : Task.Run(() => {
-                    while (!over.WaitOne(every)) {
-                        watch.Look();
+                    bool unwanted = false; bool? going = null;
+                    while (true) {
+                        // Asked too early, it waits for the download to start. Asked too late, nothing comes of it
+                        int woke = unwanted || skip == null ? (over.WaitOne(unwanted ? Math.Min(every, going == null ? 1500 : 300) : every) ? 0 : WaitHandle.WaitTimeout) : WaitHandle.WaitAny(new[] { over, skip }, every);
+                        if (woke == 0) return;
+                        if (woke == 1) unwanted = true;
+                        going = unwanted && underway != null ? underway() : null;
+                        if (going == null) watch.Look();
+                        bool letGo = unwanted && (going ?? watch.State.Started && !watch.State.Done);
                         // Never while an installer runs: that has to finish
-                        if (!watch.Hopeless || Native.Starts(p.Id)) continue;
-                        try { gaveUp = true; p.Kill(); } catch (Exception) { gaveUp = false; } // it just ended by itself
+                        if (!letGo && !watch.Hopeless || Native.Starts(p.Id)) continue;
+                        try { gaveUp = letGo ? Skipped : Stalled; p.Kill(); } catch (Exception) { gaveUp = null; } // it just ended by itself
                         return;
                     }
                 });
@@ -230,7 +255,7 @@ namespace Sorted {
                 while ((line = p.StandardOutput.ReadLine()) != null) { text.AppendLine(line); if (onLine != null) onLine(line); }
                 p.WaitForExit(); over.Set();
                 if (guard != null) guard.Wait();
-                return new Output { ExitCode = gaveUp ? Stalled : p.ExitCode, Text = text.ToString() };
+                return new Output { ExitCode = gaveUp ?? p.ExitCode, Text = text.ToString() };
             }
         }
     }

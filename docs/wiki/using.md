@@ -30,15 +30,17 @@ An app lands in **Check before updating** when:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../showcase/progress-dark.png">
-  <img src="../showcase/progress-light.png" alt="Sorted updating Firefox, with its download at 72% and the speed in the corner" width="100%">
+  <img src="../showcase/progress-light.png" alt="Sorted updating Firefox, 72% downloaded" width="100%">
 </picture>
 
 While it runs, each app says what it's doing:
 
 - **Getting ready:** winget is finding out what to download.
 - **Connecting:** the app's server hasn't sent anything yet. Some take half a minute.
-- **Downloading, 72%:** the speed is at the bottom of the sidebar, above everything Sorted has downloaded so far. A small app can be done before you see a percentage.
+- **Downloading:** a small app can be done before you see a percentage.
 - **Installing:** installers don't say how far they are, so there's no percentage here.
+
+Taking too long? Press **Skip** beside a download to go on without that app. It stays in your list, and **Try again** is on the summary. Once an app is installing, Sorted always lets it finish.
 
 If nothing comes in for 10 minutes, Sorted gives up on that download and goes on with the next app.
 
@@ -80,7 +82,7 @@ What it means:
 - Installers run in the background, where nobody can see or answer a question. If one fails that way, **Try again** asks for permission and runs it the ordinary way. If one takes more than an hour, Sorted stops waiting for it.
 - A few installers ask Windows for permission themselves, whatever Sorted does.
 - Installers run as Windows here, not as you. If an app has its own entry in the Share or right-click menu, Sorted updates that for your account afterwards. Anything else an installer changes only for your account, such as a new desktop shortcut, may be left out.
-- When Sorted updates itself, the helper stays as it was. Turn this off and on again if the release notes say so.
+- When Sorted updates itself, the helper stays as it was. Turn this off and on again if the release notes say so. **Skip** isn't there for some apps until you do, if you turned this on before beta 7.
 
 Turn it off in the same place at any time. The helper then removes itself, and so it does when you uninstall Sorted. If it can't, Windows asks for permission to remove it.
 
