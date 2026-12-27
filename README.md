@@ -39,7 +39,13 @@ You need 64-bit Windows 10 or 11 with winget, which most PCs already have. Rathe
 - **You can walk away.** Let Sorted [ask for permission once](docs/wiki/using.md#ask-for-permission-only-once), and most updates stop interrupting you with Windows prompts.
 - **It can give you a nudge.** Turn on the [daily check](docs/wiki/using.md#check-daily) and you'll get a notification when something new is out. Nothing runs in between.
 - **Not interested? Skip it.** Hide one version, or never hear about that app again.
+- **You can see how far along it is.** Every download shows its progress, and one that gets stuck doesn't hold up the rest.
 - **You see how it went.** What updated, what didn't, why, and a button to try again.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/showcase/progress-dark.png">
+  <img src="docs/showcase/progress-light.png" alt="Sorted updating Firefox, with its download at 72% and the speed in the corner" width="100%">
+</picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/showcase/summary-dark.png">
