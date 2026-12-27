@@ -4,6 +4,10 @@ What changed in each release, for the people who use Sorted. The newest is first
 
 ## [Unreleased]
 
+## [0.1.0-beta.6] - 2026-12-27
+
+Download progress now works for small apps as well.
+
 ### Fixed
 
 - The percentage and speed now move during small downloads too. For files under about 10 MB they stayed at nothing until the end.
