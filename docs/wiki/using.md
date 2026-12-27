@@ -30,14 +30,14 @@ An app lands in **Check before updating** when:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../showcase/progress-dark.png">
-  <img src="../showcase/progress-light.png" alt="Sorted updating Firefox, with its download at 72% and the speed in the corner" width="100%">
+  <img src="../showcase/progress-light.png" alt="Sorted updating Firefox, 72% downloaded" width="100%">
 </picture>
 
 While it runs, each app says what it's doing:
 
 - **Getting ready:** winget is finding out what to download.
 - **Connecting:** the app's server hasn't sent anything yet. Some take half a minute.
-- **Downloading, 72%:** the speed is at the bottom of the sidebar, above everything Sorted has downloaded so far. A small app can be done before you see a percentage.
+- **Downloading:** a small app can be done before you see a percentage.
 - **Installing:** installers don't say how far they are, so there's no percentage here.
 
 Taking too long? Press **Skip** beside a download to go on without that app. It stays in your list, and **Try again** is on the summary. Once an app is installing, Sorted always lets it finish.
