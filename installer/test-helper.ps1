@@ -35,6 +35,7 @@ if ($Answer) {
         $parts = $sorted.GetType('Sorted.AccountParts'); $before = $parts.GetMethod('Look').Invoke($null, @())
         $say.Add("share before=$(Get-Share)"); $lines.Clear()
         $say.Add("share update=$($helper.Upgrade('LocalSend.LocalSend', $heard))"); $lines | ForEach-Object { $say.Add("  $_") }
+        Start-Sleep 20 # its installer tries in the background, so give it every chance
         $say.Add("share left=$(Get-Share)")
         $parts.GetMethod('Finish').Invoke($null, @(,$before)); $say.Add("share after=$(Get-Share)")
         $say.Add("share file=$(($parts.GetMethod('Look').Invoke($null, @()) | Where-Object Name -eq 'LocalSend.App').FileVersion)")
@@ -52,6 +53,9 @@ function Get-PuTTY { (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\Current
 winget --version
 winget install --id PuTTY.PuTTY --version 0.81.0.0 --exact --source winget --scope machine --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
 winget install --id LocalSend.LocalSend --version 1.18.2 --exact --source winget --scope machine --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+# LocalSend's installer adds its part in the background, after it has finished itself
+for ($i = 0; $i -lt 60 -and -not (Get-Share); $i++) { Start-Sleep 1 }
+if (-not (Get-Share)) { Add-AppxPackage "$env:ProgramFiles\LocalSend\localsend_msix_helper.msix" -ExternalLocation "$env:ProgramFiles\LocalSend" }
 $old = Get-PuTTY; $share = Get-Share
 Assert-That ([bool]$old) "has an old PuTTY to update ($old)"
 Assert-That ([bool]$share) "has an old LocalSend in the Share menu ($share)"
