@@ -16,6 +16,9 @@ namespace Sorted {
 
         public static bool IsNoise(string line) { return !line.Any(char.IsLetterOrDigit) || line.Any(c => c >= '\u2580' && c <= '\u259F'); }
 
+        /// <summary>Sorted updates itself. In a run it would have to close halfway, so it stays out of its own list.</summary>
+        public static bool IsSorted(string id) { return string.Equals(id, "yyppsk.Sorted", StringComparison.OrdinalIgnoreCase); }
+
         /// <summary>
         /// Apps in the main table of "winget upgrade". winget can add a second table, introduced by a sentence,
         /// for apps it only updates when asked by name. Those are left out here on purpose.

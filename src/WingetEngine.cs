@@ -60,7 +60,7 @@ namespace Sorted {
             items = items.GroupBy(a => a.Id, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
             var pinned = new HashSet<string>(pins.Text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase);
             var running = Native.RunningPrograms();
-            foreach (var a in items.Where(a => !pinned.Contains(a.Id)).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)) {
+            foreach (var a in items.Where(a => !pinned.Contains(a.Id) && !WingetText.IsSorted(a.Id)).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)) {
                 Installed.FillIn(a);
                 rules.Sort(a, OpenApps.IsOpen(a.Folder, running));
                 a.Icon = Icons.Find(a);
