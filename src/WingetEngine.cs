@@ -167,10 +167,12 @@ namespace Sorted {
                 }
             });
             try {
+                var parts = app.AllUsers ? AccountParts.Look() : null;
                 int code = app.AllUsers ? helper.Upgrade(app.Id, onLine) : Winget.Upgrade(app.Id, onLine).ExitCode;
                 if (app.AllUsers && quietly && code == Helper.AskFirst) { needsUser.Add(app.Id); return new UpgradeResult { Outcome = Outcome.Failed, Problem = "It needs your permission", Detail = "Try again, and Windows will ask." }; }
                 var result = WingetText.FromExit(code, last);
                 if (app.AllUsers && quietly && result.Outcome == Outcome.Failed && current == Outcome.Installing) needsUser.Add(app.Id);
+                if (parts != null && (result.Outcome == Outcome.Updated || result.Outcome == Outcome.NeedsRestart)) AccountParts.Finish(parts);
                 return result;
             } catch (Exception e) {
                 return new UpgradeResult { Outcome = Outcome.Failed, Problem = "The update stopped unexpectedly", Detail = e.Message };
