@@ -146,16 +146,26 @@ namespace Sorted {
         public bool IsOpen(AppItem app) { return OpenApps.IsOpen(app.Folder, Native.RunningPrograms()); }
 
         public UpgradeResult Upgrade(AppItem app, Action<Outcome> phase, Action<DownloadState> download) {
-            var current = Outcome.Waiting; string last = "";
+            var current = Outcome.Waiting; var shown = Outcome.Waiting; string last = ""; var one = new object();
+            Action<Outcome> show = o => { lock (one) { if (shown == o) return; shown = o; phase(o); } };
             Action<string> onLine = line => {
                 if (WingetText.IsNoise(line)) return;
                 last = line.Trim();
                 var next = WingetText.Phase(line, current);
-                if (next.HasValue && next.Value != current) { current = next.Value; phase(current); }
+                if (next.HasValue && next.Value != current) { current = next.Value; show(current); }
             };
-            phase(Outcome.Downloading);
-            var over = new ManualResetEvent(false); var watch = new DownloadWatch(Downloads.All);
-            var watching = Task.Run(() => { for (bool done = false; ; done = over.WaitOne(1500)) { watch.Look(); download(watch.State); if (done) return; } });
+            show(Outcome.Downloading);
+            var over = new ManualResetEvent(false); var watch = new DownloadWatch(Downloads.All, null, Downloads.Traffic);
+            var watching = Task.Run(() => {
+                bool wasDone = false;
+                for (bool ended = false; ; ended = over.WaitOne(700)) {
+                    watch.Look(); var state = watch.State;
+                    // An app can bring a second download, such as something it needs
+                    if (state.Done != wasDone && !ended) show(state.Done ? Outcome.Installing : Outcome.Downloading);
+                    wasDone = state.Done; state.Started |= current == Outcome.Downloading; download(state);
+                    if (ended) return;
+                }
+            });
             try {
                 int code = app.AllUsers ? helper.Upgrade(app.Id, onLine) : Winget.Upgrade(app.Id, onLine).ExitCode;
                 if (app.AllUsers && quietly && code == Helper.AskFirst) { needsUser.Add(app.Id); return new UpgradeResult { Outcome = Outcome.Failed, Problem = "It needs your permission", Detail = "Try again, and Windows will ask." }; }
@@ -188,7 +198,7 @@ namespace Sorted {
         public const int Stalled = -4;
 
         public static Output Upgrade(string id, Action<string> onLine, bool system = false) {
-            return Run(UpgradeArguments(id), onLine, system, new DownloadWatch(Downloads.All));
+            return Run(UpgradeArguments(id), onLine, system, new DownloadWatch(Downloads.All, null, Downloads.Traffic));
         }
 
         /// <param name="system">Running as the system account, for the helper that asks only once.</param>

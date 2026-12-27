@@ -16,7 +16,7 @@ namespace Sorted.Tests {
     static class WindowTests {
         static readonly string[] States = {
             "home", "home-idle", "home-checking", "home-offline", "home-picked", "home-updating", "home-downloading", "home-refused", "home-summary", "home-clear", "home-new",
-            "updates", "updates-checking", "updates-offline", "updates-picked", "updates-open", "updates-updating", "updates-downloading", "updates-stalled", "updates-refused", "updates-summary", "updates-restart", "updates-clear", "updates-skipped", "updates-closing",
+            "updates", "updates-checking", "updates-offline", "updates-picked", "updates-open", "updates-updating", "updates-downloading", "updates-connecting", "updates-stalled", "updates-refused", "updates-summary", "updates-restart", "updates-clear", "updates-skipped", "updates-closing",
             "history", "history-empty", "settings", "settings-skips", "settings-new" };
 
         public static void LightScreens() { foreach (var s in States) Shoot(s, "light"); }
@@ -220,6 +220,7 @@ namespace Sorted.Tests {
             if (what == "restart") { e.Open.Clear(); foreach (var a in e.Updates.Where(a => a.Name.Contains("Visual C++"))) e.Results[a.Id] = new UpgradeResult { Outcome = Outcome.NeedsRestart }; }
             if (what == "updating" || what == "closing") e.OnUpgrade = a => frozen = a.Id == "Firefox";
             if (what == "downloading") e.OnDownload = d => { if (e.Times("upgrade Firefox") > 0) { d(new DownloadState { Percent = 72, Speed = 4509715 }); frozen = true; } };
+            if (what == "connecting") e.OnDownload = d => { if (e.Times("upgrade Firefox") > 0) { d(new DownloadState { Started = true, Connecting = true }); frozen = true; } };
             if (what == "stalled") e.OnDownload = d => { if (e.Times("upgrade Firefox") > 0) { d(new DownloadState { Percent = 72, Stalled = true, Speed = 0 }); frozen = true; } };
             if (what == "checking" && page == "home") frozen = true;
             if (what == "new") s.AskReleases = () => "[{\"tag_name\":\"v99.0.0\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"Sorted-99.0.0-setup.exe\"}]}]";
@@ -229,7 +230,7 @@ namespace Sorted.Tests {
             if (what == "open") foreach (var g in s.Groups) g.Open = true;
             if (what == "skipped") s.Skip(s.Groups[1].Items[1], false);
             if (what == "skips") { s.Skip(s.Groups[1].Items[1], false); s.Skip(s.Groups[2].Items[0], true); s.HideToast(); }
-            if (new[] { "updating", "downloading", "stalled", "closing", "refused", "summary", "restart" }.Contains(what)) s.UpdatesMain();
+            if (new[] { "updating", "downloading", "connecting", "stalled", "closing", "refused", "summary", "restart" }.Contains(what)) s.UpdatesMain();
             if (what == "closing") s.MayClose();
             s.Go((Page)Enum.Parse(typeof(Page), page, true));
             return s;

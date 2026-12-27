@@ -4,6 +4,16 @@ What changed in each release, for the people who use Sorted. The newest is first
 
 ## [Unreleased]
 
+## [0.1.0-beta.6] - 2026-12-27
+
+Download progress now works for small apps as well.
+
+### Fixed
+
+- The percentage and speed now move during small downloads too. For files under about 10 MB they stayed at nothing until the end.
+- Sorted says when it's still connecting to a server, instead of only "Downloading".
+- On a very slow line, a download that was still coming in could be taken for a stalled one and given up after 10 minutes.
+
 ## [0.1.0-beta.5] - 2026-12-27
 
 You can see how your downloads are going, and a stuck one no longer holds up the rest.
