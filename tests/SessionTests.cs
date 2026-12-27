@@ -78,13 +78,14 @@ namespace Sorted.Tests {
             var e = new FakeEngine().Add(Group.Routine, "a").Add(Group.Routine, "b"); var s = Open(e); var seen = new List<string>(); double part = 0; Action<DownloadState> late = null;
             e.OnDownload = d => {
                 late = late ?? d;
-                foreach (var n in new[] { -1, 0, 50, 50, 100 }) { d(new DownloadState { Percent = n }); seen.Add(s.Updates.Sub); Check.True(s.Part >= part, "progress must not go back"); part = s.Part; }
+                d(new DownloadState()); seen.Add(s.Updates.Sub); d(new DownloadState { Started = true, Connecting = true }); seen.Add(s.Updates.Sub); d(new DownloadState { Started = true, Connecting = true, Stalled = true }); seen.Add(s.Home.Sub);
+                foreach (var n in new[] { -1, 0, 50, 50, 100 }) { d(new DownloadState { Percent = n, Started = true }); seen.Add(s.Updates.Sub); Check.True(s.Part >= part, "progress must not go back"); part = s.Part; }
                 d(new DownloadState { Percent = 72, Stalled = true }); seen.Add(s.Home.Sub);
             };
             e.OnUpgrade = a => { late(new DownloadState { Percent = 10 }); seen.Add(s.Updates.Sub); }; // a last word from the download comes too late
             s.UpdatesMain();
-            Check.Equal("1 of 2. Downloading.|1 of 2. Downloading, 0%.|1 of 2. Downloading, 50%.|1 of 2. Downloading, 50%.|1 of 2. Downloading, 100%.|1 of 2. Download stalled at 72%.|1 of 2. Installing.", string.Join("|", seen.Take(7)));
-            Check.Equal("2 of 2. Downloading.", seen[7]); Check.Equal("1.1", Row(s, "a").To); Check.Equal(Outcome.Updated, Row(s, "a").Outcome);
+            Check.Equal("1 of 2. Getting ready.|1 of 2. Connecting.|1 of 2. Still connecting.|1 of 2. Downloading.|1 of 2. Downloading, 0%.|1 of 2. Downloading, 50%.|1 of 2. Downloading, 50%.|1 of 2. Downloading, 100%.|1 of 2. Download stalled at 72%.|1 of 2. Installing.", string.Join("|", seen.Take(10)));
+            Check.Equal("2 of 2. Getting ready.", seen[10]); Check.Equal("1.1", Row(s, "a").To); Check.Equal(Outcome.Updated, Row(s, "a").Outcome);
         }
 
         public static void TheMeterCountsWhatCameIn() {

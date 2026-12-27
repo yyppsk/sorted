@@ -28,7 +28,7 @@ An app lands in **Check before updating** when:
 2. Press **Update**. This also accepts the licence terms of those apps, so that installs don't stop to ask.
 3. If Windows asks for permission, choose **Yes**. It asks at most once per run, and only when an app is installed for everyone on the PC. You can also have it [ask only once](#ask-for-permission-only-once). If you choose **No**, those apps are left alone and the others still update.
 
-Each app shows how far its download is. The speed is at the bottom of the sidebar, above everything Sorted has downloaded so far. A download that brings in nothing for 10 minutes is given up, and the next app goes on.
+Each app shows how far its download is, or that it's still connecting. The speed is at the bottom of the sidebar, above everything Sorted has downloaded so far. A download that brings in nothing for 10 minutes is given up, and the next app goes on.
 
 You can keep using your PC, or step away: it won't go to sleep by itself until the run is done. **Stop after this app** finishes the current install and skips the rest. If you close the window during an install, Sorted asks whether to keep going or close when the current app is done.
 

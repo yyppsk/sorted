@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Text;
 
 namespace Sorted.Tests {
@@ -12,8 +13,8 @@ namespace Sorted.Tests {
                 Check.Equal(what, w.State.Percent + (w.Hopeless ? " hopeless" : w.State.Stalled ? " stalled" : ""), "after " + minutes + " min");
             };
             at("-1", 0, "", 0, -1);        // nothing yet
-            at("-1", 1, "a", 0, 0);        // its size isn't known
-            at("0", 2, "a", 0, 1000);
+            at("-1", 1, "a", 0, 0);       // its size isn't known
+            at("-1 stalled", 2, "a", 0, 1000);  // Windows counts whole pieces, so this can mean anything
             at("72", 3, "a", 720, 1000);
             at("72", 3.4, "a", 720, 1000);
             at("72 stalled", 3.5, "a", 720, 1000);
@@ -30,11 +31,31 @@ namespace Sorted.Tests {
             Action<double, long, long> after = (seconds, bytes, speed) => { time = TimeSpan.FromSeconds(seconds); w.Look(); Check.Equal(bytes + "/" + speed, w.State.Bytes + "/" + w.State.Speed, "after " + seconds + " s"); };
             after(0, 0, -1);
             var a = new Download { Id = "a", Got = 0, Size = 4000, Busy = true }; rows.Add(a);
-            after(2, 0, 0); a.Got = 1000; after(4, 1000, 250); a.Got = 3000; after(12, 3000, 250);
+            after(2, 0, -1); a.Got = 1000; after(4, 1000, 250); a.Got = 3000; after(12, 3000, 250);
             a.Got = 4000; a.Busy = false; after(13, 4000, -1);
             rows.Add(new Download { Id = "quick", Got = 70, Size = 70 }); after(14, 4070, -1); // too quick to be seen at work
-            rows[0] = new Download { Id = "earlier", Got = 100, Size = 500, Busy = true }; after(15, 4170, (4170 - 3000) / 3); // tried again, from nothing
+            rows[0] = new Download { Id = "earlier", Got = 100, Size = 500, Busy = true }; after(15, 4170, 100); // tried again, from nothing
             rows.Clear(); after(400, 4170, -1); // Windows forgets them after a while
+        }
+
+        /// <summary>What a real 6 MB download over a slow line looks like: the list stays at nothing until all is in.</summary>
+        public static void SmallFilesMoveToo() {
+            const long kb = 1024; var rows = new List<Download>(); var time = TimeSpan.Zero; long flow = 900 * kb; var w = new DownloadWatch(() => rows.ToList(), () => time, () => flow);
+            Action<double, string> after = (seconds, what) => { time = TimeSpan.FromSeconds(seconds); w.Look(); var s = w.State; Check.Equal(what, (s.Done ? "done" : s.Connecting ? "connecting" : s.Percent + "%, " + s.Speed / kb + " KB/s") + (w.Hopeless ? ", hopeless" : s.Stalled ? ", stalled" : ""), "after " + seconds + " s"); };
+            after(0, "-1%, 0 KB/s");
+            var d = new Download { Id = "a", Size = 6000 * kb, Busy = true }; rows.Add(d);
+            after(1, "connecting"); flow += 12 * kb; after(20, "connecting"); flow += 2 * kb; after(32, "connecting, stalled");
+            flow += 600 * kb; after(33, "10%, 600 KB/s"); flow += 600 * kb; after(34, "20%, 600 KB/s"); flow += 600 * kb; after(35, "30%, 600 KB/s");
+            // Windows starts an update of its own: from here the traffic proves nothing, but nobody may call it stalled either
+            var other = new Download { Id = "windows", Size = 90000 * kb, Busy = true, Other = true }; rows.Add(other); flow += 9000 * kb; after(36, "30%, 450 KB/s"); flow += 9000 * kb; after(70, "30%, 0 KB/s");
+            rows.Remove(other); flow += 9000 * kb; after(71, "99%, 4140 KB/s"); // never "all in" before Windows says so
+            d.Got = d.Size; d.Busy = false; after(72, "done"); Check.Equal(6000 * kb, w.State.Bytes);
+        }
+
+        public static void ASlowLineIsNotHopeless() {
+            var time = TimeSpan.Zero; long flow = 0; var w = new DownloadWatch(() => new List<Download> { new Download { Id = "a", Size = 50 << 20, Busy = true } }, () => time, () => flow);
+            for (int i = 0; i < 400; i++) { w.Look(); Check.True(!w.Hopeless && !w.State.Stalled, "after " + time); time += TimeSpan.FromSeconds(5); flow += 5 * 4096; } // 4 KB/s, and not one piece complete
+            time += TimeSpan.FromSeconds(31); w.Look(); w.Look(); Check.True(!w.State.Stalled, "that last bit still came in"); time += TimeSpan.FromMinutes(11); w.Look(); Check.True(w.Hopeless, "now it stopped");
         }
 
         /// <summary>These run Windows' own ping, as a program that would take far too long.</summary>
@@ -50,7 +71,7 @@ namespace Sorted.Tests {
             Check.True(o.Text.Split('\n').Length > 6, "the inner program should have finished: " + o.Text);
         }
 
-        public static void AskingWindowsIsHarmless() { Downloads.All(); }
+        public static void AskingWindowsIsHarmless() { Downloads.All(); Downloads.Traffic(); }
 
         static DownloadWatch Hopeless() {
             int hours = 0; return new DownloadWatch(() => new List<Download> { new Download { Id = "a", Got = 1, Size = 2, Busy = true } }, () => TimeSpan.FromHours(hours++));

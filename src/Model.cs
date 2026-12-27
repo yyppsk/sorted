@@ -61,12 +61,15 @@ namespace Sorted {
         public string MoreName { get { return "More for " + Name; } }
 
         Outcome outcome;
-        public Outcome Outcome { get { return outcome; } set { if (outcome != value) { percent = -1; stalled = false; } outcome = value; Changed(); } }
-        int percent = -1; bool stalled;
-        /// <summary>How far the download is, or -1 when that isn't known. True when something changed.</summary>
-        public bool Downloaded(int percent, bool stalled) {
-            if (outcome != Outcome.Downloading || this.percent == percent && this.stalled == stalled) return false;
-            this.percent = percent; this.stalled = stalled; Changed("Note"); return true;
+        public Outcome Outcome { get { return outcome; } set { if (outcome != value) { percent = -1; step = Ready; } outcome = value; Changed(); } }
+        const string Ready = "Getting ready";
+        int percent = -1; string step = Ready;
+        /// <summary>Takes in how the download goes. True when there is something new to show.</summary>
+        public bool Downloaded(DownloadState s) {
+            if (outcome != Outcome.Downloading) return false;
+            var next = s.Percent >= 0 ? (s.Stalled ? "Download stalled at " : "Downloading, ") + s.Percent + "%" : s.Connecting ? (s.Stalled ? "Still connecting" : "Connecting") : s.Started ? "Downloading" : Ready;
+            if (next == step) return false;
+            step = next; percent = s.Percent; Changed("Note"); return true;
         }
         /// <summary>How much of this app's update is done, from 0 to 1. Installers don't say how far they are.</summary>
         public double Part { get { return outcome == Outcome.Installing ? 0.6 : outcome == Outcome.Downloading && percent > 0 ? 0.1 + 0.005 * percent : 0.1; } }
@@ -91,7 +94,7 @@ namespace Sorted {
             get {
                 switch (Outcome) {
                     case Outcome.Asking: return "Waiting for permission";
-                    case Outcome.Downloading: return percent < 0 ? "Downloading" : stalled ? "Download stalled at " + percent + "%" : "Downloading, " + percent + "%";
+                    case Outcome.Downloading: return step;
                     case Outcome.Installing: return "Installing";
                     case Outcome.Updated: return FromText + " \u2192 " + To;
                     case Outcome.NeedsRestart: return "Restart to finish";
