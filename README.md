@@ -66,7 +66,6 @@ Sorted has updated real apps, but on only a few PCs so far. Start with one or tw
 
 - It covers winget's own catalogue, not the Microsoft Store or other package managers.
 - It updates apps you already have. It doesn't find new ones.
-- It hasn't been tried on Windows 11 yet. It should work, and we'd love to hear if it does.
 - English only for now.
 
 Something off? [Tell us](https://github.com/yyppsk/sorted/issues/new/choose). In Sorted, **Copy summary** gives you the details to paste in.

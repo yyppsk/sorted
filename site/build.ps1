@@ -2,7 +2,7 @@
   Puts the website together in dist\site, ready to open or to host. It is plain files: no scripts, no server code,
   and nothing loaded from other sites. Every link inside it is relative, so it also works from a folder of another site.
 
-    .\site\build.ps1                          the version in VERSION
+    .\site\build.ps1                          the newest release in CHANGELOG.md
     .\site\build.ps1 -Version 0.1.0-beta.4    links to that release
     .\site\build.ps1 -Url https://...         for another address than the usual one
 
@@ -12,7 +12,8 @@ param([string]$Version, [string]$Url = 'https://sorted.pranjal.fyi/')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $out = Join-Path $root 'dist\site'
-if (-not $Version) { $Version = (Get-Content (Join-Path $root 'VERSION') -Raw).Trim() }
+# Not from VERSION: between releases that is the next one, which nobody can download yet
+if (-not $Version -and [IO.File]::ReadAllText((Join-Path $root 'CHANGELOG.md')) -match '(?m)^## \[(\d[^\]]*)\] - ') { $Version = $Matches[1] }
 if ($Version -notmatch '^\d+\.\d+\.\d+(-beta\.\d+)?$') { throw "'$Version' is not a version Sorted uses" }
 if ($Url -notmatch '^https://[^"<>\s]+$') { throw 'The address has to start with https://' }
 $repo = 'https://github.com/yyppsk/sorted'
