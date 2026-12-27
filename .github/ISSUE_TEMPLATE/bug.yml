@@ -1,0 +1,22 @@
+name: Something went wrong
+description: A crash, a wrong list, or an update that failed in Sorted but works in winget
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Update summary
+      description: If an update failed, press Copy summary and paste it here. It lists the apps in that run, so remove any you'd rather not share.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Your Sorted version, your Windows version, and what "winget --version" says.
+    validations:
+      required: true

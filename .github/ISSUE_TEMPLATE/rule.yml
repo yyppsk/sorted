@@ -1,0 +1,18 @@
+name: Suggest a sorting rule
+description: An app that should be under Check before updating, or shouldn't be
+labels: [rules]
+body:
+  - type: input
+    id: app
+    attributes:
+      label: winget ID
+      description: The exact ID, such as PostgreSQL.PostgreSQL.18. "winget search" shows it.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What should people know before updating it?
+      description: What can go wrong, and what to do first. A link to the app's own documentation helps a lot.
+    validations:
+      required: true

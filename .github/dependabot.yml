@@ -1,0 +1,11 @@
+# The build uses fixed versions of GitHub's actions. This suggests newer ones once a month.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']

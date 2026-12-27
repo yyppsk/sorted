@@ -1,0 +1,42 @@
+# Troubleshooting
+
+## Sorted couldn't check for updates
+
+| Message | What to do |
+|---|---|
+| You seem to be offline | Connect to the internet, then press **Try again** |
+| winget is missing | Install **App Installer** from the Microsoft Store |
+| winget didn't answer, gave only part of an answer, or gave two different answers | Wait a moment and try again. If it keeps happening, run `winget upgrade` in a terminal. If that fails too, the problem is in winget |
+
+Sorted never shows a green check when it isn't sure, so you may see one of these where another tool would say that all is well.
+
+## An app wasn't updated
+
+| Message | What it means, and what to do |
+|---|---|
+| It was open | Close the app, then try again. Some keep running beside the clock on the taskbar |
+| Windows didn't get permission | Someone chose **No**, or closed the prompt. Try again and choose **Yes** |
+| Download failed, or no internet connection | Try again. A company network may block the download |
+| Blocked: the download didn't match | The file wasn't what winget expected, so it wasn't installed. The app's maker often changed the file before winget's catalogue caught up. Try again in a day or two |
+| winget couldn't find it | The update was withdrawn. Check again |
+| No update fits this install | winget has no installer for the way this app was installed. Update it from its own website |
+| Another install is running | Wait for it, or for Windows Update, then try again |
+| Restart your PC first | An earlier install needs a restart |
+| Not enough disk space | Free some space, then try again |
+| Doesn't support this PC | The new version doesn't run on your Windows or processor |
+| Blocked by your organization | Ask whoever manages the PC |
+| Its installer failed (0x…) | The app's own installer gave up. Look the code up with `winget error`, or update from the app's website |
+
+## Other questions
+
+**An app shows up again right after I updated it.** Its installer may not have told Windows the new version. Restart the app, then your PC. If it stays, skip that version.
+
+**An app I have isn't in the list.** Sorted only shows apps that have an update in winget's own catalogue. It leaves out Microsoft Store apps, apps you've pinned, and apps you're skipping.
+
+**Sorted didn't notice that an app was open.** It can only tell when Windows recorded where the app is installed.
+
+**The window is blank or looks wrong.** Close Sorted, and rename `%LOCALAPPDATA%\Sorted` so it starts fresh. If that helps, please report it.
+
+## Report it
+
+Open an issue with your Sorted version (at the bottom of **Settings**), your Windows version, and what `winget --version` says. Add the update summary if an update failed. It lists the apps in that run, so remove any you'd rather not share.

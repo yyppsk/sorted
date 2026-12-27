@@ -1,0 +1,32 @@
+# How Sorted decides which updates need a look before installing.
+#
+# Each line is:  winget id pattern = note shown to the user
+# * matches anything. {old} and {new} become version numbers, such as 5.2 and 5.3.
+# The first matching line in a section wins. Notes should be short, true and practical.
+
+[always]
+# These hold data that a bad update could damage.
+PostgreSQL.* = Holds your databases. Back them up first.
+Oracle.MySQL* = Holds your databases. Back them up first.
+MariaDB.* = Holds your databases. Back them up first.
+MongoDB.Server* = Holds your databases. Back them up first.
+Microsoft.SQLServer* = Holds your databases. Back them up first.
+Neo4j.* = Holds your databases. Back them up first.
+Oracle.VirtualBox* = Holds virtual machines. Shut them down first.
+VMware.* = Holds virtual machines. Shut them down first.
+
+[open]
+# Shown when the app is running. Anything else gets a general note.
+Docker.DockerDesktop = Open right now. Quitting it stops your containers.
+
+[feature]
+# Creative tools, where a new feature release can change the project format.
+BlenderFoundation.* = Projects saved in {new} may not open in {old}.
+GodotEngine.* = Projects saved in {new} may not open in {old}.
+Unity.* = Projects saved in {new} may not open in {old}.
+EpicGames.UnrealEngine* = Projects saved in {new} may not open in {old}.
+KDE.Krita* = Projects saved in {new} may not open in {old}.
+KDE.Kdenlive* = Projects saved in {new} may not open in {old}.
+Inkscape.* = Projects saved in {new} may not open in {old}.
+FreeCAD.* = Projects saved in {new} may not open in {old}.
+KiCad.* = Projects saved in {new} may not open in {old}.
