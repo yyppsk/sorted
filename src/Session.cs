@@ -402,7 +402,7 @@ namespace Sorted {
                 UpgradeResult result;
                 try { result = Update(app, phase => ui(() => { app.Outcome = phase; Describe(); }), state => ui(() => {
                     Meter(app == current && app.Outcome == Outcome.Downloading ? state.Speed : -1, state.Bytes - counted); counted = Math.Max(counted, state.Bytes);
-                    if (app == current && app.Downloaded(state.Percent, state.Stalled)) { DescribeUpdating(); Changed("Part"); }
+                    if (app == current && app.Downloaded(state)) { DescribeUpdating(); Changed("Part"); }
                 })); }
                 catch (Exception e) { result = new UpgradeResult { Outcome = Outcome.Failed, Problem = "The update stopped unexpectedly", Detail = e.Message }; }
                 ui(() => {
