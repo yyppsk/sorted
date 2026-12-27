@@ -214,35 +214,37 @@ namespace Sorted {
 
         /// <param name="skip">Set when the user wants to go on without this app.</param>
         public static Output Upgrade(string id, Action<string> onLine, bool system = false, WaitHandle skip = null) {
-            var done = Run(UpgradeArguments(id), onLine, system, new DownloadWatch(Downloads.All, null, Downloads.Traffic), skip);
+            var done = Run(UpgradeArguments(id), onLine, system, new DownloadWatch(Downloads.All, null, Downloads.Traffic), skip, () => Downloads.Underway(id));
             if (done.ExitCode == Stalled || done.ExitCode == Skipped) Downloads.Drop(id);
             return done;
         }
 
         /// <param name="system">Running as the system account, for the helper that asks only once.</param>
-        public static Output Run(string arguments, Action<string> onLine, bool system = false, DownloadWatch watch = null, WaitHandle skip = null) {
+        public static Output Run(string arguments, Action<string> onLine, bool system = false, DownloadWatch watch = null, WaitHandle skip = null, Func<bool?> underway = null) {
             var exe = system ? Quiet.Winget() : Native.ProtectedWinget();
             if (exe == null) throw new FileNotFoundException("winget is missing");
             var info = new ProcessStartInfo(exe, arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8, WorkingDirectory = Environment.SystemDirectory };
             if (system) Quiet.Prepare(info);
-            return Follow(info, onLine, watch, 5000, skip);
+            return Follow(info, onLine, watch, 5000, skip, underway);
         }
 
         /// <summary>Reads a program to its end, or until its download is hopeless or not wanted any more.</summary>
-        public static Output Follow(ProcessStartInfo info, Action<string> onLine, DownloadWatch watch, int every, WaitHandle skip = null) {
+        /// <param name="underway">Whether there is a download to let go of, or null when that isn't known. Then the watch has to tell.</param>
+        public static Output Follow(ProcessStartInfo info, Action<string> onLine, DownloadWatch watch, int every, WaitHandle skip = null, Func<bool?> underway = null) {
             var text = new StringBuilder(); int? gaveUp = null;
             if (watch != null) watch.Look(); // whatever is there by now belongs to something else
             using (var over = new ManualResetEvent(false))
             using (var p = Process.Start(info)) {
                 var guard = watch == null ? null : Task.Run(() => {
-                    bool unwanted = false;
+                    bool unwanted = false; bool? going = null;
                     while (true) {
                         // Asked too early, it waits for the download to start. Asked too late, nothing comes of it
-                        int woke = unwanted || skip == null ? (over.WaitOne(unwanted ? Math.Min(every, 300) : every) ? 0 : WaitHandle.WaitTimeout) : WaitHandle.WaitAny(new[] { over, skip }, every);
+                        int woke = unwanted || skip == null ? (over.WaitOne(unwanted ? Math.Min(every, going == null ? 1500 : 300) : every) ? 0 : WaitHandle.WaitTimeout) : WaitHandle.WaitAny(new[] { over, skip }, every);
                         if (woke == 0) return;
                         if (woke == 1) unwanted = true;
-                        watch.Look();
-                        bool letGo = unwanted && watch.State.Started && !watch.State.Done;
+                        going = unwanted && underway != null ? underway() : null;
+                        if (going == null) watch.Look();
+                        bool letGo = unwanted && (going ?? watch.State.Started && !watch.State.Done);
                         // Never while an installer runs: that has to finish
                         if (!letGo && !watch.Hopeless || Native.Starts(p.Id)) continue;
                         try { gaveUp = letGo ? Skipped : Stalled; p.Kill(); } catch (Exception) { gaveUp = null; } // it just ended by itself

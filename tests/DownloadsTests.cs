@@ -80,6 +80,15 @@ namespace Sorted.Tests {
             Check.Equal(Outcome.Stopped, WingetText.FromExit(Winget.Skipped, "x").Outcome);
         }
 
+        public static void SkippingGoesByWhatTheServiceSays() {
+            var time = Stopwatch.StartNew(); int asked = 0; var busy = new Download { Id = "a", Got = 1, Size = 2, Busy = true };
+            Check.Equal(Winget.Skipped, Winget.Follow(Program("ping.exe", "-n 60 127.0.0.1"), null, Watch(() => null), 60000, new ManualResetEvent(true), () => ++asked > 3).ExitCode, "the list is behind");
+            Check.True(time.Elapsed.TotalSeconds < 15, "it took " + time.Elapsed);
+            Check.Equal(0, Winget.Follow(Program("ping.exe", "-n 3 127.0.0.1"), null, Watch(() => busy), 50, new ManualResetEvent(true), () => false).ExitCode, "another app's download");
+            Check.Equal(Winget.Skipped, Winget.Follow(Program("ping.exe", "-n 60 127.0.0.1"), null, Watch(() => busy), 50, new ManualResetEvent(true), () => null).ExitCode, "no answer");
+            Check.Equal((bool?)false, Downloads.Underway("No.Such.App"));
+        }
+
         public static void SkippingNeverStopsAnInstaller() {
             var done = new Download { Id = "a", Got = 2, Size = 2 };
             Check.Equal(0, Winget.Follow(Program("ping.exe", "-n 3 127.0.0.1"), null, Watch(() => done), 50, new ManualResetEvent(true)).ExitCode, "all is in");
@@ -92,12 +101,19 @@ namespace Sorted.Tests {
             var left = new Download { Id = "left", Got = 10, Size = 100, Busy = true }; var rows = new List<Download> { left }; var time = TimeSpan.Zero; var w = new DownloadWatch(() => rows.ToList(), () => time);
             Action<int, bool> after = (percent, started) => { time += TimeSpan.FromSeconds(1); w.Look(); Check.Equal(percent + " " + started, w.State.Percent + " " + w.State.Started, "after " + time); };
             after(-1, false); rows.Add(new Download { Id = "a", Got = 30, Size = 100, Busy = true }); after(30, true); left.Got = 20; after(30, true); left.Busy = false; after(30, true);
-            rows.RemoveAt(1); after(-1, false); left.Busy = true; left.Got = 40; after(40, true); // tried again, and it goes on where it was
+            rows.RemoveAt(1); after(-1, false); left.Busy = true; left.Got = 40; after(20, true); // tried again
+        }
+
+        /// <summary>What Windows really said when a 24 MB download was skipped and then tried again.</summary>
+        public static void ASecondTryCountsFromNothing() {
+            var d = new Download { Id = "a", Got = 20, Size = 24 }; var w = new DownloadWatch(() => new List<Download> { d }); w.Look(); Check.Equal(false, w.State.Started, "the first try is over");
+            Action<bool, long, string> after = (busy, got, what) => { d = new Download { Id = "a", Got = got, Size = 24, Busy = busy }; w.Look(); Check.Equal(what, w.State.Percent + (w.State.Started ? " going" : "") + (w.State.Done ? " done" : ""), "at " + got); };
+            after(true, 20, "-1 going"); after(true, 26, "25 going"); after(true, 38, "75 going"); after(false, 44, "-1 done"); Check.Equal(24L, w.State.Bytes);
         }
 
         public static void OnlyThatAppsDownloadIsDropped() {
             const string temp = @"C:\Users\me\AppData\Local\Temp\WinGet\";
-            Check.True(Downloads.IsFor(temp + @"Some.App.1.2.3\abc", "Some.App"), "its own"); Check.True(Downloads.IsFor(temp + @"some.app.1.2.3\abc", "Some.App"), "in any case");
+            Check.True(Downloads.IsFor(temp + @"Some.App.1.2.3\abc", "Some.App"), "its own"); Check.True(Downloads.IsFor(temp + @"some.app.1.2.3\abc", "Some.App"), "in any case"); Check.True(Downloads.IsFor(@"C:\Windows\SystemTemp\WinGet\defaultState\Some.App.1.2.3\abc", "Some.App"), "the system account's");
             foreach (var other in new[] { null, "", temp + @"Some.App2.1.0\abc", temp + @"Other.Some.App.1\abc", @"C:\Windows\SoftwareDistribution\Some.App.1\x" }) Check.Equal(false, Downloads.IsFor(other, "Some.App"), other);
             Check.Equal(0, Downloads.Drop("No.Such.App"), "nothing to drop");
         }

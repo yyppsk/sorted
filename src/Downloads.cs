@@ -14,7 +14,10 @@ namespace Sorted {
     /// what it is working on. What winget prints itself arrives late, in lumps.
     /// </summary>
     static class Downloads {
-        /// <summary>Finished ones stay in the list for a few minutes. Null when Windows doesn't answer.</summary>
+        /// <summary>
+        /// Finished ones stay in the list for a few minutes. Null when Windows doesn't answer. Asked again within about a
+        /// second, Windows repeats its last answer, and goes on repeating it for as long as it's asked that often.
+        /// </summary>
         public static List<Download> All() {
             try {
                 return Ask(@"root\Microsoft\Windows\DeliveryOptimization", "SELECT FileId, FileSize, TotalBytesDownloaded, Status, PredefinedCallerApplication FROM MSFT_DeliveryOptimizationFile", r => new Download {
@@ -48,8 +51,12 @@ namespace Sorted {
         /// Drops what winget was downloading for this app, and says how many files that were. Ending winget isn't enough:
         /// Windows goes on without it. Only the account that started a download may stop it.
         /// </summary>
-        public static int Drop(string id) {
-            int dropped = 0;
+        public static int Drop(string id) { int dropped = 0; Each(id, d => { d.Abort(); dropped++; }); return dropped; }
+
+        /// <summary>Whether something for this app is on its way right now, or null when Windows doesn't say. This one may be asked as often as needed.</summary>
+        public static bool? Underway(string id) { bool any = false; return Each(id, d => { Status s; d.GetStatus(out s); any |= s.State == 1; }) ? any : (bool?)null; }
+
+        static bool Each(string id, Action<IDownload> what) {
             try {
                 Guid c = new Guid("5b99fa76-721c-423c-adac-56d03c8a8007"), i = typeof(IManager).GUID; IManager manager; IEnumUnknown list;
                 Marshal.ThrowExceptionForHR(CoCreateInstance(ref c, IntPtr.Zero, 4, ref i, out manager));
@@ -60,15 +67,21 @@ namespace Sorted {
                         var download = (IDownload)one; Trust(download, typeof(IDownload));
                         object path; download.GetProperty(4, out path);
                         if (!IsFor(path as string, id)) continue;
-                        download.Abort(); dropped++;
+                        what(download);
                     } catch (Exception e) { Trace.WriteLine("drop: " + e.Message); } // finished in the meantime, or someone else's
                 }
-            } catch (Exception e) { Trace.WriteLine("drop: " + e.Message); } // then it finishes in the background, which is only a waste
-            return dropped;
+                return true;
+            } catch (COMException e) {
+                if (e.ErrorCode == unchecked((int)0x80D02005)) return true; // there are no downloads at all
+                Trace.WriteLine("drop: " + e.Message); return false;
+            } catch (Exception e) { Trace.WriteLine("drop: " + e.Message); return false; } // then it finishes in the background, which is only a waste
         }
 
-        /// <summary>winget saves an app's installer in its temporary folder, under WinGet\id.version.</summary>
-        public static bool IsFor(string path, string id) { return path != null && path.IndexOf(@"\WinGet\" + id + ".", StringComparison.OrdinalIgnoreCase) >= 0; }
+        /// <summary>winget saves an app's installer in its temporary folder, under WinGet\id.version, or WinGet\defaultState\id.version for the system account.</summary>
+        public static bool IsFor(string path, string id) {
+            int at = path == null ? -1 : path.IndexOf(@"\WinGet\", StringComparison.OrdinalIgnoreCase);
+            return at >= 0 && path.IndexOf(@"\" + id + ".", at + 7, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
 
         [DllImport("ole32.dll")] static extern int CoCreateInstance(ref Guid clsid, IntPtr outer, uint context, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IManager manager);
         [DllImport("ole32.dll")] static extern int CoSetProxyBlanket(IntPtr proxy, uint authentication, uint authorization, IntPtr name, uint level, uint impersonation, IntPtr identity, uint capabilities);
@@ -85,7 +98,10 @@ namespace Sorted {
         [ComImport, Guid("00000100-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IEnumUnknown { [PreserveSig] int Next(uint count, [MarshalAs(UnmanagedType.IUnknown)] out object one, out uint fetched); }
         [ComImport, Guid("FBBD7FC0-C147-4727-A38D-827EF071EE77"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        interface IDownload { void Start(IntPtr ranges); void Pause(); void Abort(); void Complete(); void GetStatus(IntPtr status); void GetProperty(int id, [MarshalAs(UnmanagedType.Struct)] out object value); }
+        interface IDownload { void Start(IntPtr ranges); void Pause(); void Abort(); void Complete(); void GetStatus(out Status status); void GetProperty(int id, [MarshalAs(UnmanagedType.Struct)] out object value); }
+
+        /// <summary>State 1 is transferring. 0 comes before that; 2 and higher after it.</summary>
+        [StructLayout(LayoutKind.Sequential)] struct Status { public ulong Size, Got; public int State, Error, MoreError; }
 
         static List<T> Ask<T>(string where, string what, Func<ManagementObject, T> read) {
             using (var search = new ManagementObjectSearcher(where, what))
@@ -155,7 +171,10 @@ namespace Sorted {
                 before.TryGetValue(d.Id, out old);
                 long had; came.TryGetValue(d.Id, out had); came[d.Id] = Math.Max(had, d.Got - old);
             }
-            var going = all.Where(d => mine.Contains(d.Id) && (d.Size == 0 || d.Got < d.Size)).ToList();
+            // A file that is fetched again starts from nothing, but Windows adds that to its old count, even beyond the file's size
+            Func<Download, long> anew = d => { long old; return before.TryGetValue(d.Id, out old) ? d.Got - old : d.Got; };
+            var going = all.Where(d => mine.Contains(d.Id) && (d.Size == 0 || anew(d) < d.Size) && (d.Busy || d.Got < d.Size))
+                .Select(d => new Download { Id = d.Id, Got = anew(d), Size = d.Size, Busy = d.Busy }).ToList();
             var state = new DownloadState { Bytes = came.Values.Sum(), Started = going.Count > 0 }; Hopeless = false;
             state.Done = going.Count == 0 && state.Bytes > 0;
 

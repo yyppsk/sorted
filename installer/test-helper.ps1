@@ -41,6 +41,7 @@ if ($Answer) {
         $say.Add("skip update=$($helper.Upgrade('LocalSend.LocalSend', $heard)) after $([int]$time.Elapsed.TotalSeconds) s"); $lines | ForEach-Object { $say.Add("  $_") }
         $say.Add("skip left=$(Get-LocalSend)"); Start-Sleep 5
         $busy = @(Get-CimInstance -Namespace root/Microsoft/Windows/DeliveryOptimization -ClassName MSFT_DeliveryOptimizationFile | Where-Object { $_.PredefinedCallerApplication -eq 'Windows Package Manager' -and $_.Status -eq 0 })
+        $busy | ForEach-Object { $say.Add("  still busy: $($_.TotalBytesDownloaded) of $($_.FileSize) $($_.SourceURL)") }
         $say.Add("skip still downloading=$($busy.Count)"); $lines.Clear()
         $say.Add("share update=$($helper.Upgrade('LocalSend.LocalSend', $heard))"); $lines | ForEach-Object { $say.Add("  $_") }
         Start-Sleep 20 # its installer tries in the background, so give it every chance
