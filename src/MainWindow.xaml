@@ -749,6 +749,11 @@
           </Control>
         </Grid>
       </Grid>
+      <StackPanel DockPanel.Dock="Bottom" Margin="12,0,0,0">
+        <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding Narrow, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+        <TextBlock x:Name="Speed" Text="{Binding Speed}" FontWeight="SemiBold" AutomationProperties.Name="{Binding Speed, StringFormat=Downloading at {0}}" s:Motion.Shown="{Binding HasSpeed}"/>
+        <TextBlock x:Name="Downloaded" Text="{Binding Downloaded}" Foreground="{DynamicResource Soft}" Margin="0,4,0,0" ToolTip="All updates Sorted has downloaded so far" Visibility="{Binding HasDownloaded, Converter={StaticResource Show}}"/>
+      </StackPanel>
     </DockPanel>
   </Border>
 

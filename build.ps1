@@ -20,7 +20,7 @@ if ($version -notmatch '^[0-9A-Za-z.+-]+$') { throw '-Build can only have letter
 $net = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $system = "$env:WINDIR\System32\WinMetadata"
 $references = @(
-    'System.dll', 'System.Core.dll', 'System.Xml.dll', 'System.Xml.Linq.dll', 'System.Runtime.Serialization.dll', 'System.Xaml.dll', 'Microsoft.CSharp.dll',
+    'System.dll', 'System.Core.dll', 'System.Xml.dll', 'System.Xml.Linq.dll', 'System.Runtime.Serialization.dll', 'System.Management.dll', 'System.Xaml.dll', 'Microsoft.CSharp.dll',
     'System.Runtime.dll', 'System.Runtime.InteropServices.WindowsRuntime.dll', 'System.Runtime.WindowsRuntime.dll',
     'WPF\WindowsBase.dll', 'WPF\PresentationCore.dll', 'WPF\PresentationFramework.dll',
     'WPF\UIAutomationProvider.dll', 'WPF\UIAutomationTypes.dll' | ForEach-Object { "/r:$net\$_" }

@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Management.Deployment;
 
@@ -59,7 +60,7 @@ namespace Sorted {
             items = items.GroupBy(a => a.Id, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
             var pinned = new HashSet<string>(pins.Text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase);
             var running = Native.RunningPrograms();
-            foreach (var a in items.Where(a => !pinned.Contains(a.Id)).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)) {
+            foreach (var a in items.Where(a => !pinned.Contains(a.Id) && !WingetText.IsSorted(a.Id)).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)) {
                 Installed.FillIn(a);
                 rules.Sort(a, OpenApps.IsOpen(a.Folder, running));
                 a.Icon = Icons.Find(a);
@@ -144,7 +145,7 @@ namespace Sorted {
 
         public bool IsOpen(AppItem app) { return OpenApps.IsOpen(app.Folder, Native.RunningPrograms()); }
 
-        public UpgradeResult Upgrade(AppItem app, Action<Outcome> phase) {
+        public UpgradeResult Upgrade(AppItem app, Action<Outcome> phase, Action<DownloadState> download) {
             var current = Outcome.Waiting; string last = "";
             Action<string> onLine = line => {
                 if (WingetText.IsNoise(line)) return;
@@ -153,15 +154,17 @@ namespace Sorted {
                 if (next.HasValue && next.Value != current) { current = next.Value; phase(current); }
             };
             phase(Outcome.Downloading);
+            var over = new ManualResetEvent(false); var watch = new DownloadWatch(Downloads.All);
+            var watching = Task.Run(() => { for (bool done = false; ; done = over.WaitOne(1500)) { watch.Look(); download(watch.State); if (done) return; } });
             try {
-                int code = app.AllUsers ? helper.Upgrade(app.Id, onLine) : Winget.Run(Winget.UpgradeArguments(app.Id), onLine).ExitCode;
+                int code = app.AllUsers ? helper.Upgrade(app.Id, onLine) : Winget.Upgrade(app.Id, onLine).ExitCode;
                 if (app.AllUsers && quietly && code == Helper.AskFirst) { needsUser.Add(app.Id); return new UpgradeResult { Outcome = Outcome.Failed, Problem = "It needs your permission", Detail = "Try again, and Windows will ask." }; }
                 var result = WingetText.FromExit(code, last);
                 if (app.AllUsers && quietly && result.Outcome == Outcome.Failed && current == Outcome.Installing) needsUser.Add(app.Id);
                 return result;
             } catch (Exception e) {
                 return new UpgradeResult { Outcome = Outcome.Failed, Problem = "The update stopped unexpectedly", Detail = e.Message };
-            }
+            } finally { over.Set(); watching.Wait(); over.Dispose(); }
         }
 
         public void EndRun() { if (helper != null) { helper.Dispose(); helper = null; } }
@@ -181,18 +184,41 @@ namespace Sorted {
             return WingetText.Updates(Run("list --id " + id + " --exact --source winget --accept-source-agreements --disable-interactivity", null, true).Text).Select(a => a.Name).ToList();
         }
 
+        /// <summary>The answer for a download that was given up. winget itself would have waited for ever.</summary>
+        public const int Stalled = -4;
+
+        public static Output Upgrade(string id, Action<string> onLine, bool system = false) {
+            return Run(UpgradeArguments(id), onLine, system, new DownloadWatch(Downloads.All));
+        }
+
         /// <param name="system">Running as the system account, for the helper that asks only once.</param>
-        public static Output Run(string arguments, Action<string> onLine, bool system = false) {
+        public static Output Run(string arguments, Action<string> onLine, bool system = false, DownloadWatch watch = null) {
             var exe = system ? Quiet.Winget() : Native.ProtectedWinget();
             if (exe == null) throw new FileNotFoundException("winget is missing");
-            var text = new StringBuilder();
             var info = new ProcessStartInfo(exe, arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8, WorkingDirectory = Environment.SystemDirectory };
             if (system) Quiet.Prepare(info);
+            return Follow(info, onLine, watch, 5000);
+        }
+
+        /// <summary>Reads a program to its end, or until its download is hopeless.</summary>
+        public static Output Follow(ProcessStartInfo info, Action<string> onLine, DownloadWatch watch, int every) {
+            var text = new StringBuilder(); bool gaveUp = false;
+            using (var over = new ManualResetEvent(false))
             using (var p = Process.Start(info)) {
+                var guard = watch == null ? null : Task.Run(() => {
+                    while (!over.WaitOne(every)) {
+                        watch.Look();
+                        // Never while an installer runs: that has to finish
+                        if (!watch.Hopeless || Native.Starts(p.Id)) continue;
+                        try { gaveUp = true; p.Kill(); } catch (Exception) { gaveUp = false; } // it just ended by itself
+                        return;
+                    }
+                });
                 string line;
                 while ((line = p.StandardOutput.ReadLine()) != null) { text.AppendLine(line); if (onLine != null) onLine(line); }
-                p.WaitForExit();
-                return new Output { ExitCode = p.ExitCode, Text = text.ToString() };
+                p.WaitForExit(); over.Set();
+                if (guard != null) guard.Wait();
+                return new Output { ExitCode = gaveUp ? Stalled : p.ExitCode, Text = text.ToString() };
             }
         }
     }
