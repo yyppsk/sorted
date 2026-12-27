@@ -79,7 +79,7 @@ What it means:
 - The helper is a copy of the Sorted you have at that moment, so turn this on only if you got Sorted from its own releases page.
 - Installers run in the background, where nobody can see or answer a question. If one fails that way, **Try again** asks for permission and runs it the ordinary way. If one takes more than an hour, Sorted stops waiting for it.
 - A few installers ask Windows for permission themselves, whatever Sorted does.
-- Installers run as Windows here, not as you. A part that's only for your account, such as an app's entry in the Share menu, may stay on its old version. If that matters for an app, turn this off before you update it.
+- Installers run as Windows here, not as you. If an app has its own entry in the Share or right-click menu, Sorted updates that for your account afterwards. Anything else an installer changes only for your account, such as a new desktop shortcut, may be left out.
 - When Sorted updates itself, the helper stays as it was. Turn this off and on again if the release notes say so.
 
 Turn it off in the same place at any time. The helper then removes itself, and so it does when you uninstall Sorted. If it can't, Windows asks for permission to remove it.

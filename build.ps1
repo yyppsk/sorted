@@ -20,11 +20,11 @@ if ($version -notmatch '^[0-9A-Za-z.+-]+$') { throw '-Build can only have letter
 $net = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $system = "$env:WINDIR\System32\WinMetadata"
 $references = @(
-    'System.dll', 'System.Core.dll', 'System.Xml.dll', 'System.Xml.Linq.dll', 'System.Runtime.Serialization.dll', 'System.Management.dll', 'System.Xaml.dll', 'Microsoft.CSharp.dll',
+    'System.dll', 'System.Core.dll', 'System.Xml.dll', 'System.Xml.Linq.dll', 'System.Runtime.Serialization.dll', 'System.Management.dll', 'System.IO.Compression.dll', 'System.IO.Compression.FileSystem.dll', 'System.Xaml.dll', 'Microsoft.CSharp.dll',
     'System.Runtime.dll', 'System.Runtime.InteropServices.WindowsRuntime.dll', 'System.Runtime.WindowsRuntime.dll',
     'WPF\WindowsBase.dll', 'WPF\PresentationCore.dll', 'WPF\PresentationFramework.dll',
     'WPF\UIAutomationProvider.dll', 'WPF\UIAutomationTypes.dll' | ForEach-Object { "/r:$net\$_" }
-) + "/r:$system\Windows.Foundation.winmd" + "/r:$system\Windows.Data.winmd" + "/r:$system\Windows.UI.winmd" + "/r:$PSScriptRoot\lib\Microsoft.Management.Deployment.winmd"
+) + "/r:$system\Windows.Foundation.winmd" + "/r:$system\Windows.Data.winmd" + "/r:$system\Windows.UI.winmd" + "/r:$system\Windows.ApplicationModel.winmd" + "/r:$system\Windows.Management.winmd" + "/r:$system\Windows.System.winmd" + "/r:$PSScriptRoot\lib\Microsoft.Management.Deployment.winmd"
 
 # Every file in src that isn't code is built into the program under its own name
 $resources = @(Get-ChildItem "$PSScriptRoot\src" -File | Where-Object Extension -ne '.cs' | ForEach-Object { "/resource:$($_.FullName),$($_.Name)" })
