@@ -9,6 +9,7 @@
 
 <p align="center">
   <b><a href="https://github.com/yyppsk/sorted/releases">Download for Windows</a></b>
+  &nbsp;·&nbsp; <a href="https://sorted.pranjal.fyi/">Website</a>
   &nbsp;·&nbsp; <a href="docs/wiki/README.md">Guide</a>
   &nbsp;·&nbsp; <a href="CHANGELOG.md">What's new</a>
   &nbsp;·&nbsp; <a href="CONTRIBUTING.md">Help out</a>
