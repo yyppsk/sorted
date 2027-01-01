@@ -2,7 +2,7 @@ name: Build and test
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, beta-8]
     tags: ['v*']
   pull_request:
 
