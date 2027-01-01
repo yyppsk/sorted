@@ -4,6 +4,8 @@ What changed in each release, for the people who use Sorted. The newest is first
 
 ## [Unreleased]
 
+## [0.1.0-beta.8] - 2027-01-01
+
 Open apps no longer get left out, and you can undo an update that causes trouble.
 
 ### Added
