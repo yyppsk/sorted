@@ -63,3 +63,4 @@ Install 'GitHub.cli' 'machine'; $new = Get-Copies 'GitHub CLI*'
 Assert-That (($code -eq 0 -and $now -eq '2.95.0') -or ($code -eq 1 -and $now -eq $new)) "tells the truth about an installer that may refuse ($new to $now, answer $code)"
 if ($failed.Count) { throw "$($failed.Count) failed" }
 'Going back a version works.'
+exit 0 # the last app may have refused, and its answer isn't this script's

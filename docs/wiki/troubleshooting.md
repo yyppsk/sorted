@@ -20,7 +20,7 @@ Sorted never shows a green check when it isn't sure, so you may see one of these
 | Download failed, or no internet connection | Try again. A company network may block the download |
 | Blocked: the download didn't match | The file wasn't what winget expected, so it wasn't installed. The app's maker often changed the file before winget's catalogue caught up. Try again in a day or two |
 | winget couldn't find it | The update was withdrawn. Check again |
-| Its installer won't replace a newer version | This app can't go back while the newer version is installed. To go back anyway, uninstall it and get the older one from its website |
+| Its installer couldn't go back, or won't replace a newer version | This app can't go back while the newer version is installed. To go back anyway, uninstall it and get the older one from its website |
 | It's still on a version | Its installer said it was done, but the newer version is still there. Restart the app and look at its version |
 | No installer fits this install | winget has the older version, but not for the way this app was installed |
 | No update fits this install | winget has no installer for the way this app was installed. Update it from its own website |

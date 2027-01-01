@@ -18,6 +18,10 @@ namespace Sorted.Tests {
 
         static string Sample(string name, [CallerFilePath] string me = null) { return File.ReadAllText(Path.Combine(Path.GetDirectoryName(me), "samples", name)); }
 
+        public static void AnInstallerThatRefusesToGoBackIsNamed() {
+            Check.Equal("Its installer couldn\u2019t go back (0x8A150049)", WingetText.FromExit(unchecked((int)0x8A150049), "", true).Problem); Check.Equal("Its installer failed (0x8A150049)", WingetText.FromExit(unchecked((int)0x8A150049), "").Problem);
+        }
+
         public static void ReadsTheMainTable() {
             var items = WingetText.Updates(Header + Dashes + Rows + "4 upgrades available.\r\n");
             Check.Equal(4, items.Count, "count");

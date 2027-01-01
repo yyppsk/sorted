@@ -241,7 +241,7 @@ namespace Sorted {
                 int code = app.Back ? app.AllUsers ? helper.Back(app.Id, app.To, app.AnyScope, onLine) : Winget.Back(app.Id, app.To, app.AnyScope ? "" : "user", onLine, skip).ExitCode
                     : app.AllUsers ? helper.Upgrade(app.Id, onLine) : Winget.Upgrade(app.Id, onLine, false, skip).ExitCode;
                 if (app.AllUsers && quietly && code == Helper.AskFirst) { needsUser.Add(app.Id); return new UpgradeResult { Outcome = Outcome.Failed, Problem = "It needs your permission", Detail = "Try again, and Windows will ask." }; }
-                var result = WingetText.FromExit(code, last);
+                var result = WingetText.FromExit(code, last, app.Back);
                 if (app.AllUsers && quietly && result.Outcome == Outcome.Failed && current == Outcome.Installing) needsUser.Add(app.Id);
                 if (app.Back) return Confirm(app, result);
                 if (parts != null && (result.Outcome == Outcome.Updated || result.Outcome == Outcome.NeedsRestart)) AccountParts.Finish(parts);

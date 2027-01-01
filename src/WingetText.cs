@@ -49,7 +49,7 @@ namespace Sorted {
             return null;
         }
 
-        public static UpgradeResult FromExit(int code, string detail) {
+        public static UpgradeResult FromExit(int code, string detail, bool back = false) {
             var r = new UpgradeResult { Outcome = Outcome.Failed, Detail = detail };
             switch ((uint)code) {
                 case 0: r.Outcome = Outcome.Updated; break;
@@ -70,7 +70,7 @@ namespace Sorted {
                 case 0x8A15010C: r.Problem = "Cancelled"; break;
                 case 0x8A15010F: r.Problem = "Blocked by your organization"; break;
                 case 0x8A150113: r.Problem = "Doesn\u2019t support this PC"; break;
-                default: r.Problem = "Its installer failed (0x" + ((uint)code).ToString("X8") + ")"; break;
+                default: r.Problem = (back ? "Its installer couldn\u2019t go back (0x" : "Its installer failed (0x") + ((uint)code).ToString("X8") + ")"; break;
             }
             return r;
         }
