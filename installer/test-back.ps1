@@ -15,7 +15,10 @@ Copy-Item $Program, (Join-Path (Split-Path $Program) 'Microsoft.Management.Deplo
 using System; using System.Collections.Generic; using System.Reflection; using Sorted;
 static class Back {
     static int Main(string[] a) {
-        var engine = (IEngine)Activator.CreateInstance(typeof(IEngine).Assembly.GetType("Sorted.WingetEngine"), true);
+        var sorted = typeof(IEngine).Assembly;
+        // The helper is always a second copy of the program that asks for it, so here that is this one
+        if (a[0] == "--helper") return (int)sorted.GetType("Sorted.Helper").GetMethod("Serve").Invoke(null, new object[] { a[1] });
+        var engine = (IEngine)Activator.CreateInstance(sorted.GetType("Sorted.WingetEngine"), true);
         var plan = engine.PlanBack(a[0], a[0], a[1]);
         if (plan.App == null) { Console.WriteLine("plan: " + plan.Problem); return 2; }
         var app = plan.App; Console.WriteLine("plan: " + app.From + " to " + app.To + ", everyone " + app.AllUsers + ", any scope " + app.AnyScope);
@@ -29,7 +32,9 @@ static class Back {
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 "/out:$folder\Back.exe" "/r:$folder\Sorted.exe" "$folder\Back.cs"
 if ($LASTEXITCODE) { throw 'The test program did not compile.' }
 
-function Assert-That([bool]$Condition, [string]$What) { if (-not $Condition) { throw "FAILED: $What" }; "ok    $What" }
+# Goes on after a failure, because the apps have nothing to do with each other
+$failed = New-Object Collections.Generic.List[string]
+function Assert-That([bool]$Condition, [string]$What) { if ($Condition) { "ok    $What" } else { $failed.Add($What); "FAILED: $What" } }
 # Every copy, for everyone and for this user, because going back must never leave two
 function Get-Copies([string]$Name) {
     $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
@@ -56,4 +61,5 @@ Assert-That ($code -eq 0 -and (Get-Copies 'age*') -eq '1.3.1') "goes back withou
 Install 'GitHub.cli' 'machine'; $new = Get-Copies 'GitHub CLI*'
 & "$folder\Back.exe" 'GitHub.cli' '2.95.0'; $code = $LASTEXITCODE; $now = Get-Copies 'GitHub CLI*'
 Assert-That (($code -eq 0 -and $now -eq '2.95.0') -or ($code -eq 1 -and $now -eq $new)) "tells the truth about an installer that may refuse ($new to $now, answer $code)"
+if ($failed.Count) { throw "$($failed.Count) failed" }
 'Going back a version works.'
