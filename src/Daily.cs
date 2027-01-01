@@ -3,14 +3,9 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Security;
 using System.Security.Principal;
 using System.Threading;
-using System.Windows.Media.Imaging;
-using Microsoft.Win32;
-using Windows.Data.Xml.Dom;
-using Windows.UI.Notifications;
 
 namespace Sorted {
     /// <summary>
@@ -19,8 +14,6 @@ namespace Sorted {
     /// and stops. It never installs anything.
     /// </summary>
     static class Daily {
-        const string Id = "Sorted.Updates", Link = "sorted-updates";
-        const string Look = @"Software\Classes\AppUserModelId\" + Id, Opens = @"Software\Classes\" + Link;
         static readonly object gate = new object();
 
         static string Me { get { return Process.GetCurrentProcess().MainModule.FileName; } }
@@ -28,24 +21,13 @@ namespace Sorted {
         static string Task { get { return "Sorted Daily " + User; } }
         static string Data { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), App.Name); } }
         static string Told { get { return Path.Combine(Data, "told.txt"); } }
-        static string Picture { get { return Path.Combine(Data, "notification.png"); } }
 
         // ---------- on and off ----------
 
         public static void Set(bool on) { lock (gate) { if (on) TurnOn(); else TurnOff(); } }
 
         static void TurnOn() {
-            Directory.CreateDirectory(Data);
-            using (var icon = typeof(Daily).Assembly.GetManifestResourceStream("Sorted.ico")) {
-                var largest = BitmapDecoder.Create(icon, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames.OrderByDescending(f => f.PixelWidth).First();
-                var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(largest));
-                using (var file = File.Create(Picture)) png.Save(file);
-            }
-            using (var key = Registry.CurrentUser.CreateSubKey(Look)) { key.SetValue("DisplayName", App.Name); key.SetValue("IconUri", Picture); }
-            // A click on the notification opens this address. Nothing in the address is passed on, so all it can do is open Sorted
-            using (var key = Registry.CurrentUser.CreateSubKey(Opens)) { key.SetValue("", "URL:" + App.Name); key.SetValue("URL Protocol", ""); }
-            using (var key = Registry.CurrentUser.CreateSubKey(Opens + @"\shell\open\command")) key.SetValue("", "\"" + Me + "\"");
-
+            Notice.Register();
             var tasks = Tasks();
             try { if (string.Equals(((string)tasks.GetTask(Task).Definition.Actions.Item(1).Path).Trim('"'), Me, StringComparison.OrdinalIgnoreCase)) return; } catch (FileNotFoundException) { }
             tasks.RegisterTask(Task, Xml(Me, User, DateTime.Today.AddDays(1)), 6, null, null, 3, null);
@@ -53,9 +35,8 @@ namespace Sorted {
 
         static void TurnOff() {
             try { Tasks().DeleteTask(Task, 0); } catch (FileNotFoundException) { }
-            try { Forget(); } catch (Exception) { } // there may never have been one
-            Registry.CurrentUser.DeleteSubKeyTree(Look, false); Registry.CurrentUser.DeleteSubKeyTree(Opens, false);
-            File.Delete(Told); File.Delete(Picture);
+            Notice.Unregister();
+            File.Delete(Told);
         }
 
         /// <summary>A missed day is made up for once the PC is on and online. Half an hour of chance keeps it out of the rush after the hour.</summary>
@@ -88,7 +69,10 @@ namespace Sorted {
                 if (result.Problem != null) return 1; // tomorrow is another day
                 var waiting = Waiting(result.Items, store.Skips);
                 var fresh = Fresh(waiting, File.Exists(Told) ? File.ReadAllLines(Told) : new string[0]);
-                if (fresh.Count > 0) Notify(Head(waiting.Count), Text(waiting.Count, fresh.Select(a => a.Name).ToList()));
+                if (fresh.Count > 0) {
+                    Notice.Show(Head(waiting.Count), Text(waiting.Count, fresh.Select(a => a.Name).ToList()), "updates");
+                    Thread.Sleep(1500); // Windows takes it over a moment later, and this program is about to end
+                }
                 File.WriteAllLines(Told, waiting.Select(Line));
                 return 0;
             }
@@ -109,20 +93,6 @@ namespace Sorted {
         public static string Text(int waiting, List<string> fresh) {
             var names = fresh.Count == 1 ? fresh[0] : fresh.Count == 2 ? fresh[0] + " and " + fresh[1] : fresh.Count == 3 ? fresh[0] + ", " + fresh[1] + " and " + fresh[2] : fresh[0] + ", " + fresh[1] + " and " + (fresh.Count - 2) + " more";
             return fresh.Count < waiting ? "New: " + names : names;
-        }
-
-        /// <summary>A notification that is still in the list couldn't open Sorted any more, and Windows would offer the Store instead.</summary>
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static void Forget() { ToastNotificationManager.History.Clear(Id); }
-
-        // Kept apart, so that a Windows without these parts only fails here
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        public static void Notify(string head, string text) {
-            var xml = new XmlDocument();
-            xml.LoadXml("<toast activationType=\"protocol\" launch=\"" + Link + ":\"><visual><binding template=\"ToastGeneric\"><text>" + SecurityElement.Escape(head) + "</text><text>" + SecurityElement.Escape(text) + "</text></binding></visual><audio silent=\"true\"/></toast>");
-            // The same tag replaces yesterday's, instead of piling up
-            ToastNotificationManager.CreateToastNotifier(Id).Show(new ToastNotification(xml) { Tag = "updates" });
-            Thread.Sleep(1500); // Windows takes it over a moment later, and this program is about to end
         }
     }
 }

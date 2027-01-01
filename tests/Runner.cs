@@ -11,7 +11,7 @@ namespace Sorted.Tests {
     static class Runner {
         [STAThread]
         static int Main(string[] args) {
-            if (args.Length == 0) return Split(Math.Max(1, Math.Min(4, Environment.ProcessorCount)));
+            if (args.Length == 0) return Split(Math.Max(1, Math.Min(8, Environment.ProcessorCount)));
             int failed = 0, passed = 0, part = 0, parts = 1; var time = Stopwatch.StartNew();
             var split = args[0].Split('/'); if (split.Length == 2) { part = int.Parse(split[0]); parts = int.Parse(split[1]); }
             var tests = typeof(Runner).Assembly.GetTypes().Where(t => t.Name.EndsWith("Tests")).OrderBy(t => t.Name)

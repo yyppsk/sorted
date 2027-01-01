@@ -59,7 +59,8 @@ You need 64-bit Windows 10 or 11 with winget, which most PCs already have. Rathe
 Fair question for something that installs software. Here's the deal:
 
 - **You press the button, or nothing happens.** The daily check only looks.
-- **Your open apps stay open.** If an app is running when its turn comes, Sorted skips it and tells you.
+- **You can change your mind.** If an update causes trouble, most apps can [go back a version](docs/wiki/using.md#go-back-a-version).
+- **Your open apps stay open.** If an app is running when its turn comes, Sorted leaves it for last and updates it once you close it.
 - **It only installs what winget lists**, matched by exact ID, and winget still checks every download.
 - **No account, no ads, no tracking.** The only thing Sorted itself asks the internet is whether there's a newer Sorted, and you can turn that off.
 - **It's all here to read.** The part that runs as admin is small on purpose, and [the guide explains how it's locked down](docs/wiki/how-it-works.md#the-admin-helper).

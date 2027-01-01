@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Windows;
 using System.Windows.Media;
 
 namespace Sorted {
@@ -45,7 +46,7 @@ namespace Sorted {
             int n = apps.Count;
             On = n > 0; Warns = On && Group != Group.Routine;
             Count = known ? n.ToString() : "\u2013";
-            Text = !known ? checking ? "Checking" : "Not checked yet" : n == 0 ? "None waiting" : Group == Group.Routine ? "Nothing special to know" : Group == Group.Check ? (n == 1 ? "It has a note to read" : "Each has a note to read") : "Sorted leaves these alone";
+            Text = !known ? checking ? "Checking" : "Not checked yet" : n == 0 ? "None waiting" : Group == Group.Routine ? "Nothing special to know" : Group == Group.Check ? (n == 1 ? "It has a note to read" : "Each has a note to read") : "Left alone unless you tick them";
             More = n > MostIcons ? "+" + (n - MostIcons) : "";
             foreach (var name in new[] { "Count", "Text", "Warns", "On", "More", "Spoken" }) Changed(name);
             var icons = apps.Take(MostIcons).ToList();
@@ -66,10 +67,9 @@ namespace Sorted {
         public bool Any { get { return Items.Any(a => a.Live); } }
         public string Title { get { return Session.TitleOf(Group); } }
         public bool Warns { get { return Group != Group.Routine; } }
-        public bool CanPick { get { return Group != Group.Unclear; } }
         public bool Open { get { return open; } set { if (open == value) return; open = value; remember(value); Changed("Open"); Refresh(); } }
 
-        int Picked { get { return CanPick ? Live.Count(a => a.Selected) : 0; } }
+        int Picked { get { return Live.Count(a => a.Selected); } }
         public string Count {
             get { int n = Live.Count; return Picked == 0 ? n.ToString() : Picked == n ? n + " selected" : Picked + " of " + n + " selected"; }
         }
@@ -85,7 +85,7 @@ namespace Sorted {
     }
 
     /// <summary>An app in a plain list: recently updated, history or skipped.</summary>
-    public class Line {
+    public class Line : Notifier {
         public string Id { get; set; }
         public string Name { get; set; }
         public ImageSource Icon { get; set; }
@@ -98,6 +98,11 @@ namespace Sorted {
         public bool HasNote { get { return !string.IsNullOrEmpty(Note); } }
         public string When { get; set; }
         public string BackName { get { return "Stop skipping " + Name; } }
+
+        public string MoreName { get { return "More for " + Name; } }
+        /// <summary>The menu that leads back to the version before. Hidden keeps its place, so that the versions stay in line.</summary>
+        public Visibility Menu { get; private set; }
+        public void SetMenu(Visibility menu) { if (Menu == menu) return; Menu = menu; Changed("Menu"); }
     }
 
     /// <summary>One past run, which can be opened and closed.</summary>
@@ -114,11 +119,18 @@ namespace Sorted {
         public string What {
             get {
                 int ok = run.Apps.Count(a => a.Ok), n = run.Apps.Count;
-                return ok == 0 ? "Nothing was updated" : ok == n ? Session.Count(n, "app updated", "apps updated") : ok + " of " + n + " apps updated";
+                return ok == 0 ? "Nothing was updated" : ok == n ? run.Apps.All(a => a.Back) ? "Went back a version" : Session.Count(n, "app updated", "apps updated") : ok + " of " + n + " apps updated";
             }
         }
         public string Spoken { get { return When + ", " + What; } }
         public bool Open { get { return open; } set { open = value; Changed("Open"); } }
         public void Refresh() { Changed("When"); Changed("Spoken"); }
+
+        /// <summary>Only an app's latest update can be taken back, and only to a version that is known.</summary>
+        /// <param name="seen">The apps in newer runs. Takes in the ones in this run.</param>
+        public void Offer(HashSet<string> seen) {
+            var can = run.Apps.Select(a => a.Ok && seen.Add(a.Id) && !a.Back && Rules.Numbers(a.From) != null && WingetText.IsSafeVersion(a.From)).ToList();
+            for (int i = 0; i < Lines.Count; i++) Lines[i].SetMenu(can[i] ? Visibility.Visible : can.Contains(true) ? Visibility.Hidden : Visibility.Collapsed);
+        }
     }
 }

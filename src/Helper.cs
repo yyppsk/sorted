@@ -14,7 +14,9 @@ namespace Sorted {
     /// The admin half of the app. The window never runs as admin. It starts a second copy of this program, which takes
     /// "upgrade this id" requests over a private pipe until the run ends. Windows asks for permission each time, unless
     /// the user chose to be asked only once (see <see cref="Sorted.Quiet"/>).
-    /// The helper accepts nothing else but "skip", which lets go of the app it is downloading. It checks every id itself, and builds the winget command itself.
+    /// The helper that asks each time also takes "back", to return to an older version. The one that asks only once never
+    /// does, because an older version can have holes that were closed since. Both take "skip", which lets go of the app
+    /// that is downloading. The helper checks every id itself, and builds the winget command itself.
     /// </summary>
     sealed class Helper : IDisposable {
         public const int Declined = 1223;
@@ -84,9 +86,12 @@ namespace Sorted {
             } catch { h.Dispose(); throw; }
         }
 
-        public int Upgrade(string id, Action<string> onLine) {
+        public int Upgrade(string id, Action<string> onLine) { return Ask("upgrade " + id, onLine); }
+        public int Back(string id, string version, bool anyScope, Action<string> onLine) { return Ask("back " + (anyScope ? "any " : "machine ") + id + " " + version, onLine); }
+
+        int Ask(string request, Action<string> onLine) {
             if (pipe == null) throw new InvalidOperationException("An earlier update didn\u2019t finish.");
-            lock (one) writer.WriteLine("upgrade " + id);
+            lock (one) writer.WriteLine(request);
             var end = DateTime.UtcNow + Longest;
             while (true) {
                 var next = reader.ReadLineAsync();
@@ -145,13 +150,17 @@ namespace Sorted {
                     if (request == "can skip") { say("exit 1"); continue; }
                     if (quiet && request == "remove") { say("exit 0"); return Leave; }
                     if (quiet && !allowed()) break;
-                    var id = request.StartsWith("upgrade ") ? request.Substring(8) : null;
+                    string id = request.StartsWith("upgrade ") ? request.Substring(8) : null, version = null, scope = null;
+                    if (request.StartsWith("back ") && !quiet) {
+                        var words = request.Split(' ');
+                        if (words.Length == 4 && (words[1] == "machine" || words[1] == "any") && WingetText.IsSafeVersion(words[3])) { scope = words[1] == "any" ? "" : "machine"; id = words[2]; version = words[3]; }
+                    }
                     if (!WingetText.IsSafeId(id)) { say("exit -1"); continue; }
                     int code;
                     // Listens on during the update, for "skip". Any other request waits for its turn
                     var skip = new ManualResetEvent(false);
                     next = reader.ReadLineAsync(); next.ContinueWith(t => { if (t.Result == "skip") skip.Set(); }, TaskContinuationOptions.OnlyOnRanToCompletion);
-                    try { code = quiet && !Guarded.App(Winget.Names(id)) ? AskFirst : Winget.Upgrade(id, line => say("line " + line), quiet, skip).ExitCode; }
+                    try { code = version != null ? Winget.Back(id, version, scope, line => say("line " + line), skip).ExitCode : quiet && !Guarded.App(Winget.Names(id)) ? AskFirst : Winget.Upgrade(id, line => say("line " + line), quiet, skip).ExitCode; }
                     catch (Exception e) { say("line " + e.Message); code = -1; }
                     say("exit " + code);
                 }

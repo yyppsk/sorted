@@ -14,6 +14,10 @@ namespace Sorted {
 
         public static bool IsSafeId(string id) { return id != null && id.Length <= 200 && SafeId.IsMatch(id); }
 
+        /// <summary>A version that can go on a command line as it is.</summary>
+        public static bool IsSafeVersion(string version) { return version != null && version.Length <= 100 && SafeVersion.IsMatch(version); }
+        static readonly Regex SafeVersion = new Regex(@"^[0-9A-Za-z][0-9A-Za-z._+-]*\z");
+
         public static bool IsNoise(string line) { return !line.Any(char.IsLetterOrDigit) || line.Any(c => c >= '\u2580' && c <= '\u259F'); }
 
         /// <summary>Sorted updates itself. In a run it would have to close halfway, so it stays out of its own list.</summary>
@@ -45,7 +49,7 @@ namespace Sorted {
             return null;
         }
 
-        public static UpgradeResult FromExit(int code, string detail) {
+        public static UpgradeResult FromExit(int code, string detail, bool back = false) {
             var r = new UpgradeResult { Outcome = Outcome.Failed, Detail = detail };
             switch ((uint)code) {
                 case 0: r.Outcome = Outcome.Updated; break;
@@ -54,6 +58,8 @@ namespace Sorted {
                 case 0x8A150008: r.Problem = "Download failed"; break;
                 case unchecked((uint)Winget.Stalled): r.Problem = "The download stalled"; break;
                 case unchecked((uint)Winget.Skipped): r.Outcome = Outcome.Stopped; r.Detail = ""; break;
+                case 0x8A150010: r.Problem = "No installer fits this install"; break;
+                case 0x8A15010E: r.Problem = "Its installer won\u2019t replace a newer version"; break;
                 case 0x8A150011: r.Problem = "Blocked: the download didn\u2019t match"; break;
                 case 0x8A150014: r.Problem = "winget couldn\u2019t find it"; break;
                 case 0x8A15002B: r.Problem = "No update fits this install"; break;
@@ -64,7 +70,7 @@ namespace Sorted {
                 case 0x8A15010C: r.Problem = "Cancelled"; break;
                 case 0x8A15010F: r.Problem = "Blocked by your organization"; break;
                 case 0x8A150113: r.Problem = "Doesn\u2019t support this PC"; break;
-                default: r.Problem = "Its installer failed (0x" + ((uint)code).ToString("X8") + ")"; break;
+                default: r.Problem = (back ? "Its installer couldn\u2019t go back (0x" : "Its installer failed (0x") + ((uint)code).ToString("X8") + ")"; break;
             }
             return r;
         }

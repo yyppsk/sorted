@@ -42,7 +42,7 @@ Data.Art = Never reached.
                 var a = new AppItem { Id = "Some.App", Name = "x", From = from ?? "", To = "1.1" };
                 rules.Sort(a, false);
                 Check.Equal(Group.Unclear, a.Group, "from '" + from + "'");
-                Check.Equal("Windows doesn\u2019t say which version you have.", a.Why);
+                Check.Equal("Windows doesn\u2019t say which version you have. It may be 1.1 already.", a.Why);
             }
         }
 
@@ -51,17 +51,17 @@ Data.Art = Never reached.
         }
 
         public static void RoughVersionsAreUnclear() {
-            Lands(Group.Unclear, "Only a rough version is known.", "Some.App", "< 3.12.0", "3.13.1");
-            Lands(Group.Unclear, "Only a rough version is known.", "Some.App", "> 3.14.7", "3.13.1");
+            Lands(Group.Unclear, "Only a rough version is known. You may already have 3.13.1.", "Some.App", "< 3.12.0", "3.13.1");
+            Lands(Group.Unclear, "Only a rough version is known. You may already have 3.13.1.", "Some.App", "> 3.14.7", "3.13.1");
         }
 
         public static void UpdatesWingetLeavesOutAreUnclear() {
-            Lands(Group.Unclear, "winget\u2019s own update list leaves this one out.", "Some.App", "1.0", "1.1", listed: false);
+            Lands(Group.Unclear, "winget\u2019s own update list leaves this one out. It may not install.", "Some.App", "1.0", "1.1", listed: false);
         }
 
         public static void UnclearWinsOverEverything() {
-            Lands(Group.Unclear, "Windows doesn\u2019t say which version you have.", "Data.Base", "Unknown", "2.0", open: true, listed: false);
-            Lands(Group.Unclear, "winget\u2019s own update list leaves this one out.", "Data.Base", "1.0", "2.0", open: true, listed: false);
+            Lands(Group.Unclear, "Windows doesn\u2019t say which version you have. It may be 2.0 already.", "Data.Base", "Unknown", "2.0", open: true, listed: false);
+            Lands(Group.Unclear, "winget\u2019s own update list leaves this one out. It may not install.", "Data.Base", "1.0", "2.0", open: true, listed: false);
         }
 
         public static void DataComesBeforeOpenAndBigJumps() {
@@ -72,7 +72,7 @@ Data.Art = Never reached.
 
         public static void OpenComesBeforeBigJumps() {
             Lands(Group.Check, "Known app is open.", "Open.Known", "1.0", "2.0", open: true);
-            Lands(Group.Check, "Open right now. Close it before updating.", "Some.App", "1.0", "2.0", open: true);
+            Lands(Group.Check, "Open right now. Sorted waits until you close it.", "Some.App", "1.0", "2.0", open: true);
             Lands(Group.Routine, "", "Open.Known", "1.0", "1.1");
         }
 

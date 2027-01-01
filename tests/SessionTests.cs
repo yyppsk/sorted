@@ -19,6 +19,11 @@ namespace Sorted.Tests {
         public Func<bool> OnAskOnce = () => true;
         public bool AskOnce(bool on) { Log.Add("ask once " + on); if (!OnAskOnce()) return false; AsksOnce = on; return true; }
         public bool IsOpen(AppItem app) { return Open.Contains(app.Id); }
+        /// <summary>Who gets closed while Sorted waits. Nobody, unless a test says so.</summary>
+        public Func<List<AppItem>, AppItem> OnWait = apps => null;
+        public AppItem WaitForClose(List<AppItem> apps, System.Threading.WaitHandle enough) { Log.Add("wait " + string.Join("+", apps.Select(a => a.Name))); var closed = OnWait(apps); if (enough.WaitOne(0)) return null; if (closed != null) Open.Remove(closed.Id); return closed; }
+        public Func<string, string, BackPlan> OnPlan = (id, version) => new BackPlan { App = new AppItem { Id = id, Name = id, From = "1.1", To = version, Newest = "1.1" } };
+        public BackPlan PlanBack(string id, string name, string version) { Log.Add("plan " + id + " " + version); return OnPlan(id, version); }
         public Action<Action<DownloadState>> OnDownload = d => { };
         public UpgradeResult Upgrade(AppItem app, Action<Outcome> phase, Action<DownloadState> download) {
             Log.Add("upgrade " + app.Id); phase(Outcome.Downloading); OnDownload(download);
@@ -32,7 +37,7 @@ namespace Sorted.Tests {
         bool skipped; public void Skip() { Log.Add("skip"); skipped = true; }
         public void EndRun() { Log.Add("end"); }
 
-        static AppItem Copy(AppItem a) { return new AppItem { Id = a.Id, Name = a.Name, From = a.From, To = a.To, AllUsers = a.AllUsers, Group = a.Group, Why = a.Why, Icon = a.Icon, Listed = a.Listed }; }
+        static AppItem Copy(AppItem a) { return new AppItem { Id = a.Id, Name = a.Name, From = a.From, To = a.To, AllUsers = a.AllUsers, Group = a.Group, Why = a.Why, Icon = a.Icon, Listed = a.Listed, FindNotes = a.FindNotes }; }
 
         public FakeEngine Add(Group group, string name, string from = "1.0", string to = "1.1", bool admin = false, string why = "") {
             Updates.Add(new AppItem { Id = name, Name = name, From = from, To = to, AllUsers = admin, Group = group, Why = why });
@@ -53,7 +58,7 @@ namespace Sorted.Tests {
             Check.Equal("False,True,False", string.Join(",", s.Groups.Select(g => g.Open)));
             Check.Equal("1 routine update is ready", s.Home.Head);
             Check.Equal("1 to check first, 1 with an unclear version.", s.Home.Sub);
-            Check.Equal("Update 1 app", s.Home.Main); Check.Equal("Update 1 app", s.Updates.Main); Check.Equal("1 of 2 selected", s.Updates.Sub);
+            Check.Equal("Update 1 app", s.Home.Main); Check.Equal("Update 1 app", s.Updates.Main); Check.Equal("1 of 3 selected", s.Updates.Sub);
             Check.Equal(Badge.Heads, s.Home.Badge); Check.Equal("2", s.NavCount);
             Check.Equal("1,1,1", string.Join(",", s.Tiles.Select(t => t.Count)));
         }
@@ -69,12 +74,114 @@ namespace Sorted.Tests {
             Check.Equal("Includes y and z. Read the notes first.", s.Updates.Sub);
         }
 
-        public static void UnclearVersionsAreNeverUpdated() {
-            var e = new FakeEngine().Add(Group.Unclear, "u").Add(Group.Routine, "r"); var s = Open(e);
-            s.Groups[1].Items[0].Selected = true;
-            Check.Equal("Update 1 app", s.Updates.Main); Check.Equal(false, s.Groups[1].CanPick);
+        public static void UnclearVersionsAreOnlyUpdatedWhenTicked() {
+            var e = new FakeEngine().Add(Group.Unclear, "u", "Unknown").Add(Group.Routine, "r"); var s = Open(e); var u = s.Groups[1].Items[0];
+            Check.Equal(false, u.Selected); Check.Equal(false, s.Groups[1].CanAll, "never in one go"); s.Groups[1].All(); Check.Equal(false, u.Selected);
+            u.Selected = true; Check.Equal("Update 2 apps", s.Updates.Main); Check.Equal("Includes u. Read the note first.", s.Updates.Sub); Check.True(s.Home.Warns, "Home warns too");
+            u.Selected = false; s.UpdatesMain(); Check.Equal(0, e.Times("upgrade u"));
+            Check.Equal("No\u00A0restart\u00A0needed.", s.Home.Sub, "an unclear one isn't waiting");
+        }
+
+        public static void AnAppThatNeverSaysItsVersionIsNotOfferedTwice() {
+            var store = new Store(); var e = new FakeEngine().Add(Group.Unclear, "u", "Unknown", "1.1").Add(Group.Unclear, "v", "< 2.0", "2.1"); var s = Open(e, store);
+            foreach (var a in s.Groups[0].Items) a.Selected = true;
+            s.UpdatesMain(); Check.Equal("2 apps updated", s.Home.Head);
+            e.Add(Group.Unclear, "u", "Unknown", "1.1").Add(Group.Unclear, "v", "< 2.0", "2.2"); s.UpdatesMain();
+            Check.Equal("v", string.Join(",", s.Groups.SelectMany(g => g.Items).Select(a => a.Name)), "only the one with a newer version");
+            e.Updates.Clear(); e.Add(Group.Routine, "u", "1.0", "1.1"); s.Check(); Check.Equal("1 routine update is ready", s.Home.Head, "a version that is known is believed");
+        }
+
+        // ---------- release notes ----------
+
+        public static void OnlyWebPagesCountAsReleaseNotes() {
+            var e = new FakeEngine(); var given = new[] { "https://example.com/notes?a=b", "http://example.com/", "file:///C:/Windows/System32/calc.exe", "calc.exe", "javascript:alert(1)", "ms-settings:", "\\\\server\\share", "", null };
+            for (int i = 0; i < given.Length; i++) { var url = given[i]; e.Add(Group.Routine, "a" + i); e.Updates[i].FindNotes = () => url; }
+            e.Add(Group.Routine, "broken"); e.Updates.Last().FindNotes = () => { throw new InvalidOperationException(); }; e.Add(Group.Routine, "none");
+            var s = Open(e); Check.Equal("https://example.com/notes?a=b|http://example.com/", string.Join("|", s.Groups[0].Items.Select(a => a.Notes).Where(n => n != "")));
+        }
+
+        // ---------- waiting for open apps ----------
+
+        public static void OpenAppsComeLastAndUpdateOnceClosed() {
+            var e = Three(); e.Open.Add("a"); var s = Open(e); var seen = new List<string>();
+            e.OnWait = apps => { seen.Add(s.Updates.Head + "|" + s.Updates.Sub + "|" + s.Updates.Second + "|" + s.Waiting + "|" + s.Busy + "|" + apps[0].Note); Check.Equal(2.0 / 3, s.Part); return apps[0]; };
             s.UpdatesMain();
-            Check.Equal(0, e.Times("upgrade u"));
+            Check.Equal("Close a to update it|2 of 3 done. Sorted carries on by itself after that.|Don\u2019t wait|True|True|Close it to update", seen.Single());
+            Check.Equal("check,upgrade b,upgrade c,wait a,upgrade a,end", string.Join(",", e.Log)); Check.Equal("3 apps updated", s.Home.Head); Check.Equal(false, s.Waiting); Check.Equal(Badge.Good, s.Home.Badge);
+        }
+
+        public static void EachOpenAppUpdatesAsSoonAsItIsClosed() {
+            var e = Three(); e.Open.UnionWith(new[] { "a", "c" }); var s = Open(e); var heads = new List<string>();
+            e.OnWait = apps => { heads.Add(s.Home.Head); return apps.Last(); }; s.UpdatesMain();
+            Check.Equal("Close a and c to update them|Close a to update it", string.Join("|", heads)); Check.Equal("check,upgrade b,wait a+c,upgrade c,wait a,upgrade a,end", string.Join(",", e.Log));
+        }
+
+        public static void AnAppThatOpensAgainIsWaitedForAgain() {
+            var e = new FakeEngine().Add(Group.Routine, "a"); e.Open.Add("a"); var s = Open(e); int times = 0;
+            e.OnWait = apps => { if (++times == 1) e.Log.Add("reopened"); return apps[0]; };
+            var first = true; s.PropertyChanged += (x, y) => { if (first && times == 1 && y.PropertyName == "Waiting" && !s.Waiting) { first = false; e.Open.Add("a"); } };
+            s.UpdatesMain(); Check.Equal("a updated", s.Home.Head); Check.True(times >= 1 && times <= 2, times + " times");
+        }
+
+        public static void WaitingCanBeCalledOff() {
+            var e = Three(); e.Open.UnionWith(new[] { "a", "b" }); var s = Open(e); var told = new List<string>(); s.News += (head, text) => told.Add(head);
+            e.OnWait = apps => { s.UpdatesSecond(); Check.Equal(false, s.Updates.SecondOn); return apps[0]; }; s.UpdatesMain();
+            Check.Equal(1, e.Log.Count(l => l.StartsWith("wait"))); Check.Equal("1 of 3 apps updated", s.Home.Head); Check.Equal("a and b were open, so they were skipped. No\u00A0restart\u00A0needed.", s.Home.Sub);
+            Check.True(Row(s, "a").CanRetry && Row(s, "b").CanRetry, "both can be tried again"); Check.Equal("Close a and b to update them|1 of 3 apps updated", string.Join("|", told));
+            e.OnWait = apps => apps[0]; s.Retry(Row(s, "a")); Check.Equal("2 of 3 apps updated", s.Home.Head);
+        }
+
+        public static void ClosingWhileWaitingNeedsNoQuestion() {
+            var store = new Store(); var e = Three(); e.Open.Add("a"); var s = Open(e, store); bool closed = false; var told = 0; s.CloseNow += () => closed = true;
+            e.OnWait = apps => { s.News += (h, t) => told++; Check.Equal(false, s.MayClose(), "the run ends first"); Check.Equal(false, s.Closing); return apps[0]; }; s.UpdatesMain();
+            Check.True(closed, "then the window closes"); Check.Equal(0, e.Times("upgrade a")); Check.Equal(3, store.Runs[0].Apps.Count); Check.Equal(0, told, "no news for someone who just closed Sorted");
+        }
+
+        public static void PermissionCoversTheAppsThatAreStillOpen() {
+            var e = new FakeEngine().Add(Group.Routine, "open", admin: true).Add(Group.Routine, "admin", admin: true).Add(Group.Routine, "user"); e.Open.Add("open"); e.OnWait = apps => apps[0];
+            Open(e).UpdatesMain(); Check.Equal("open,admin", e.Elevated); Check.Equal(1, e.Times("elevate"));
+        }
+
+        public static void TheEndOfARunIsNews() {
+            var s = Open(Three()); var told = ""; s.News += (head, text) => told += head + "|" + text + ";"; s.UpdatesMain(); Check.Equal("3 apps updated|No restart needed.;", told);
+        }
+
+        // ---------- going back a version ----------
+
+        static Line Past(Session s, string id) { return s.History.SelectMany(h => h.Lines).First(l => l.Id == id); }
+
+        public static void OnlyTheLatestKnownVersionIsOfferedBack() {
+            var store = new Store(); Func<string, string, string, bool, bool, PastApp> app = (id, from, to, ok, back) => new PastApp { Id = id, Name = id, From = from, To = to, Ok = ok, Back = back };
+            store.Runs.Add(new PastRun { Apps = { app("a", "2", "3", true, false), app("failed", "1", "2", false, false), app("rough", "Before 3", "4", true, false), app("back", "3", "2", true, true) } });
+            store.Runs.Add(new PastRun { Apps = { app("A", "1", "2", true, false), app("failed", "0", "1", true, false), app("back", "2", "3", true, false) } }); store.Runs.Add(new PastRun { Apps = { app("a", "0", "1", true, false) } });
+            var s = Open(new FakeEngine(), store);
+            Check.Equal("Visible,Hidden,Hidden,Hidden|Hidden,Visible,Hidden|Collapsed", string.Join("|", s.History.Select(h => string.Join(",", h.Lines.Select(l => l.Menu)))));
+            Check.Equal("Went back a version", new PastRunView(new PastRun { Apps = { app("x", "2", "1", true, true) } }, store, true).What);
+        }
+
+        public static void GoingBackAsksThenInstallsThenSkips() {
+            var store = new Store(); var e = new FakeEngine().Add(Group.Routine, "a"); var s = Open(e, store); s.UpdatesMain();
+            s.AskBack(Past(s, "a")); Check.True(s.GoingBack && s.Asking, "asks first"); Check.Equal("plan a 1.0", e.Log.Last()); Check.Equal("Go back to a 1.0?", s.BackHead);
+            Check.Equal("Settings or files from 1.1 may not work in the older version. Sorted will skip 1.1 from now on.", s.BackText);
+            s.StayHere(); Check.Equal(false, s.GoingBack); s.GoBack(); Check.Equal(1, e.Times("upgrade a"), "nothing without a yes");
+            s.AskBack(Past(s, "a")); var head = ""; e.OnUpgrade = a => { head = s.Updates.Head; Check.True(a.Back && a.To == "1.0", "the older one"); }; s.GoBack();
+            Check.Equal("Going back to a 1.0", head); Check.Equal("Back on a 1.0", s.Home.Head); Check.Equal("Sorted will skip 1.1. No\u00A0restart\u00A0needed.", s.Home.Sub); Check.Equal(Badge.Heads, s.Home.Badge);
+            Check.Equal("a 1.1", string.Join(",", store.Skips.Select(k => k.Id + " " + k.Version))); Check.Equal(2, store.Runs.Count); Check.True(store.Runs[0].Apps[0].Back, "history knows"); Check.Equal("Went back a version", s.History[0].What);
+            Check.Equal(System.Windows.Visibility.Collapsed, s.History[0].Lines[0].Menu); Check.Equal(System.Windows.Visibility.Collapsed, s.History[1].Lines[0].Menu, "and not back again from the older entry");
+            e.Add(Group.Routine, "a"); s.UpdatesMain(); Check.Equal("No updates waiting", s.Home.Head);
+            e.Updates.Clear(); e.Add(Group.Routine, "a", "1.0", "1.2"); s.Check(); Check.Equal("1 routine update is ready", s.Home.Head, "the next version is offered again");
+        }
+
+        public static void WhenGoingBackIsNotPossibleItSaysWhy() {
+            var e = new FakeEngine().Add(Group.Routine, "a"); var s = Open(e); s.UpdatesMain();
+            e.OnPlan = (id, v) => new BackPlan { Problem = "winget no longer has a 1.0." }; s.AskBack(Past(s, "a")); Check.Equal(false, s.GoingBack); Check.Equal("winget no longer has a 1.0.", s.ToastText);
+            e.OnPlan = (id, v) => { throw new InvalidOperationException(); }; s.AskBack(Past(s, "a")); Check.Equal(false, s.GoingBack); Check.True(s.ToastText.StartsWith("winget didn"), s.ToastText);
+        }
+
+        public static void AFailedWayBackSkipsNothing() {
+            var store = new Store(); var e = new FakeEngine().Add(Group.Routine, "a"); var s = Open(e, store); s.UpdatesMain(); s.AskBack(Past(s, "a"));
+            e.Results["a"] = new UpgradeResult { Outcome = Outcome.Failed, Problem = "It\u2019s still on 1.1" }; s.GoBack();
+            Check.Equal("a didn\u2019t go back", s.Home.Head); Check.Equal("It\u2019s still on 1.1.", s.Home.Sub); Check.Equal(0, store.Skips.Count); Check.Equal(System.Windows.Visibility.Visible, s.History[1].Lines[0].Menu, "it can be tried again");
         }
 
         public static void DownloadsShowHowFarTheyAre() {
@@ -133,7 +240,7 @@ namespace Sorted.Tests {
         }
         class Throws : IEngine {
             public CheckResult Check() { throw new InvalidOperationException(); }
-            public bool Elevate(List<AppItem> a) { return false; } public bool AsksOnce { get { return false; } } public bool AskOnce(bool on) { return false; } public bool IsOpen(AppItem a) { return false; } public void EndRun() { } public void Skip() { }
+            public bool Elevate(List<AppItem> a) { return false; } public bool AsksOnce { get { return false; } } public bool AskOnce(bool on) { return false; } public bool IsOpen(AppItem a) { return false; } public void EndRun() { } public void Skip() { } public AppItem WaitForClose(List<AppItem> a, System.Threading.WaitHandle w) { return null; } public BackPlan PlanBack(string i, string n, string v) { return null; }
             public UpgradeResult Upgrade(AppItem a, Action<Outcome> p, Action<DownloadState> download) { return null; }
         }
 
@@ -145,7 +252,7 @@ namespace Sorted.Tests {
 
         public static void UnclearAloneIsGreenButSaysSo() {
             var s = Open(new FakeEngine().Add(Group.Unclear, "u").Add(Group.Unclear, "v"));
-            Check.Equal("No updates waiting", s.Home.Head); Check.Equal("2 apps have an unclear version.", s.Home.Sub); Check.Equal(Badge.Good, s.Home.Badge);
+            Check.Equal("No updates waiting", s.Home.Head); Check.Equal("2 apps have an unclear version.", s.Home.Sub); Check.Equal("See apps", s.Home.Main); Check.Equal("0 of 2 selected", s.Updates.Sub); Check.Equal("", s.NavCount); Check.Equal(Badge.Good, s.Home.Badge);
         }
 
         static AppItem Listed(Session s, string id) { return s.Groups.SelectMany(g => g.Items).First(a => a.Id == id); }
@@ -284,7 +391,7 @@ namespace Sorted.Tests {
         public static void OnlyBigMomentsAreSpoken() {
             var e = Three(); e.Open.Add("b"); var s = Open(e); var said = new List<string>();
             s.PropertyChanged += (x, y) => { if (y.PropertyName == "Say" && said.LastOrDefault() != s.Say) said.Add(s.Say); }; s.UpdatesMain();
-            Check.Equal("Updating 3 apps|b was skipped because it\u2019s open|Finished", string.Join("|", said));
+            Check.Equal("Updating 3 apps|Close b to update it|Finished", string.Join("|", said));
         }
 
         // ---------- moving around ----------

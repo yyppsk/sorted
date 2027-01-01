@@ -89,6 +89,27 @@ namespace Sorted {
         // Kept apart so that a missing or older API only fails here, and the command line takes over
         [MethodImpl(MethodImplOptions.NoInlining)]
         static List<AppItem> ReadApi() {
+            var items = new List<AppItem>();
+            foreach (var p in Packages()) {
+                var installed = p.InstalledVersion; var package = p;
+                if (installed == null || !p.IsUpdateAvailable || p.DefaultInstallVersion == null || !WingetText.IsSafeId(p.Id)) continue;
+                items.Add(new AppItem {
+                    Id = p.Id, Name = p.Name.Trim(), From = installed.Version, To = p.DefaultInstallVersion.Version,
+                    AllUsers = ForAll(installed), Folder = installed.GetMetadata(PackageVersionMetadataField.InstalledLocation) ?? "",
+                    ProductCodes = installed.ProductCodes.ToArray(), FindNotes = () => NotesOf(package)
+                });
+            }
+            return items;
+        }
+
+        static bool ForAll(PackageVersionInfo installed) { return installed.GetMetadata(PackageVersionMetadataField.InstalledScope) == "System"; }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static string NotesOf(CatalogPackage p) { return p.DefaultInstallVersion.GetCatalogPackageMetadata().ReleaseNotesUrl; }
+
+        /// <summary>Every installed app that winget knows.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static IEnumerable<CatalogPackage> Packages() {
             var manager = Create<PackageManager>("C53A4F16-787E-42A4-B304-29EFFB4BF597");
             var options = Create<CreateCompositePackageCatalogOptions>("526534B8-7E46-47C8-8416-B1685C327D37");
             options.Catalogs.Add(manager.GetPredefinedPackageCatalog(PredefinedPackageCatalog.OpenWindowsCatalog));
@@ -98,20 +119,60 @@ namespace Sorted {
             var found = connection.PackageCatalog.FindPackages(Create<FindPackagesOptions>("572DED96-9C60-4526-8F92-EE7D91D38C1A"));
             if (found.Status != FindPackagesResultStatus.Ok) throw new InvalidOperationException("find: " + found.Status);
 
-            var items = new List<AppItem>();
-            for (int i = 0; i < found.Matches.Count; i++) {
-                var p = found.Matches[i].CatalogPackage;
-                var installed = p.InstalledVersion;
-                if (installed == null || !p.IsUpdateAvailable || p.DefaultInstallVersion == null || !WingetText.IsSafeId(p.Id)) continue;
-                items.Add(new AppItem {
-                    Id = p.Id, Name = p.Name.Trim(), From = installed.Version, To = p.DefaultInstallVersion.Version,
-                    AllUsers = installed.GetMetadata(PackageVersionMetadataField.InstalledScope) == "System",
-                    Folder = installed.GetMetadata(PackageVersionMetadataField.InstalledLocation) ?? "",
-                    ProductCodes = installed.ProductCodes.ToArray()
-                });
-            }
-            return items;
+            var all = new List<CatalogPackage>();
+            for (int i = 0; i < found.Matches.Count; i++) all.Add(found.Matches[i].CatalogPackage);
+            return all;
         }
+
+        // ---------- going back a version ----------
+
+        public BackPlan PlanBack(string id, string name, string version) {
+            if (!WingetText.IsSafeId(id) || !WingetText.IsSafeVersion(version)) return No("winget can\u2019t find " + name + " " + version + ".");
+            if (rules.Precious(id) != null) return No(name + " holds data that an older version may not be able to read, so Sorted won\u2019t take it back.");
+            if (!Online()) return No("You seem to be offline. Connect, then try again.");
+            var plan = Plan(id, name, version);
+            if (plan.App != null) { Installed.FillIn(plan.App); plan.App.Icon = Icons.Find(plan.App); }
+            return plan;
+        }
+        static BackPlan No(string problem) { return new BackPlan { Problem = problem }; }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static BackPlan Plan(string id, string name, string version) {
+            var p = Find(id);
+            if (p == null || p.InstalledVersion == null) return No(name + " isn\u2019t installed any more.");
+            var now = p.InstalledVersion;
+            if (now.CompareToVersion(version) != CompareResult.Greater) return No(name + " isn\u2019t newer than " + version + ".");
+            var key = p.AvailableVersions.ToArray().FirstOrDefault(v => v.Version == version);
+            if (key == null) return No("winget no longer has " + name + " " + version + ".");
+            var older = p.GetPackageVersionInfo(key);
+
+            // winget doesn't look at the installed copy when it goes back, so the installer has to be of the same kind.
+            // Otherwise the older version would land beside the newer one
+            bool all = ForAll(now), unsaid;
+            var any = older.GetApplicableInstaller(Options(PackageInstallScope.Any));
+            if (any == null) return No("winget has no installer of " + version + " for this PC.");
+            if (any.InstallerType == PackageInstallerType.Msix || any.InstallerType == PackageInstallerType.MSStore) return No("Windows doesn\u2019t let " + name + " go back a version.");
+            unsaid = !older.HasApplicableInstaller(Options(all ? PackageInstallScope.System : PackageInstallScope.User));
+            if (unsaid && any.Scope != PackageInstallerScope.Unknown) return No("winget can\u2019t put " + version + " in the same place as the " + name + " you have.");
+            return new BackPlan { App = new AppItem {
+                Id = p.Id, Name = name, From = now.Version, To = version, Newest = p.DefaultInstallVersion == null ? now.Version : p.DefaultInstallVersion.Version, Back = true, AllUsers = all, AnyScope = unsaid,
+                Folder = now.GetMetadata(PackageVersionMetadataField.InstalledLocation) ?? "", ProductCodes = now.ProductCodes.ToArray() } };
+        }
+
+        static CatalogPackage Find(string id) { return Packages().FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase) && p.InstalledVersion != null); }
+
+        static InstallOptions Options(PackageInstallScope scope) { var o = Create<InstallOptions>("1095F097-EB96-453B-B4E6-1613637F3B14"); o.PackageInstallScope = scope; return o; }
+
+        /// <summary>An installer can say that all went well and still keep the newer version.</summary>
+        static UpgradeResult Confirm(AppItem app, UpgradeResult result) {
+            if (result.Outcome != Outcome.Updated && result.Outcome != Outcome.NeedsRestart) return result;
+            string now;
+            try { now = VersionNow(app.Id); } catch (Exception e) { Trace.WriteLine("after going back: " + e); return result; } // can't tell, so the installer's word counts
+            if (now == app.To || result.Outcome == Outcome.NeedsRestart) return result;
+            return new UpgradeResult { Outcome = Outcome.Failed, Problem = now == null ? "It isn\u2019t installed any more" : "It\u2019s still on " + now, Detail = "Its installer reported success." };
+        }
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static string VersionNow(string id) { var p = Find(id); return p == null ? null : p.InstalledVersion.Version; }
 
         [DllImport("ole32.dll")]
         static extern int CoCreateInstance(ref Guid clsid, IntPtr outer, uint context, ref Guid iid, out IntPtr obj);
@@ -132,7 +193,8 @@ namespace Sorted {
         public bool Elevate(List<AppItem> apps) {
             EndRun(); quietly = false;
             // One app that needs the prompt is enough to ask for all, now that the user is still here
-            if (Quiet.Ready && apps.All(a => !needsUser.Contains(a.Id) && Guarded.App(a))) {
+            // Going back always asks. An older version can bring back a hole that was closed, so it never happens unseen
+            if (Quiet.Ready && !apps.Any(a => a.Back) && apps.All(a => !needsUser.Contains(a.Id) && Guarded.App(a))) {
                 try { helper = Helper.LaunchQuietly(); quietly = true; return true; }
                 catch (Exception e) { Trace.WriteLine("quiet helper: " + e); } // the prompt still works
             }
@@ -144,6 +206,11 @@ namespace Sorted {
         public bool AskOnce(bool on) { if (on) return Quiet.TurnOn(); Quiet.TurnOff(); return true; }
 
         public bool IsOpen(AppItem app) { return OpenApps.IsOpen(app.Folder, Native.RunningPrograms()); }
+
+        /// <summary>Long enough for a break, but not for ever: the update helper may be waiting with admin rights.</summary>
+        static readonly TimeSpan Patience = TimeSpan.FromHours(1);
+
+        public AppItem WaitForClose(List<AppItem> apps, WaitHandle enough) { return OpenApps.WaitForClose(apps, enough, Native.RunningPrograms, 1500, Patience); }
 
         public UpgradeResult Upgrade(AppItem app, Action<Outcome> phase, Action<DownloadState> download) {
             var current = Outcome.Waiting; var shown = Outcome.Waiting; string last = ""; var one = new object();
@@ -171,10 +238,12 @@ namespace Sorted {
             });
             try {
                 var parts = app.AllUsers ? AccountParts.Look() : null;
-                int code = app.AllUsers ? helper.Upgrade(app.Id, onLine) : Winget.Upgrade(app.Id, onLine, false, skip).ExitCode;
+                int code = app.Back ? app.AllUsers ? helper.Back(app.Id, app.To, app.AnyScope, onLine) : Winget.Back(app.Id, app.To, app.AnyScope ? "" : "user", onLine, skip).ExitCode
+                    : app.AllUsers ? helper.Upgrade(app.Id, onLine) : Winget.Upgrade(app.Id, onLine, false, skip).ExitCode;
                 if (app.AllUsers && quietly && code == Helper.AskFirst) { needsUser.Add(app.Id); return new UpgradeResult { Outcome = Outcome.Failed, Problem = "It needs your permission", Detail = "Try again, and Windows will ask." }; }
-                var result = WingetText.FromExit(code, last);
+                var result = WingetText.FromExit(code, last, app.Back);
                 if (app.AllUsers && quietly && result.Outcome == Outcome.Failed && current == Outcome.Installing) needsUser.Add(app.Id);
+                if (app.Back) return Confirm(app, result);
                 if (parts != null && (result.Outcome == Outcome.Updated || result.Outcome == Outcome.NeedsRestart)) AccountParts.Finish(parts);
                 return result;
             } catch (Exception e) {
@@ -201,6 +270,18 @@ namespace Sorted {
             return "upgrade --id " + id + " --exact --source winget --silent --include-unknown --accept-package-agreements --accept-source-agreements --disable-interactivity";
         }
 
+        /// <summary>
+        /// Without --force, winget refuses anything older than what is installed. With it, winget doesn't look at the
+        /// installed copy at all, so the scope has to be said here or a second copy could appear.
+        /// </summary>
+        /// <param name="scope">"machine", "user", or empty when the installer doesn't say which one it is.</param>
+        public static string BackArguments(string id, string version, string scope) {
+            if (!WingetText.IsSafeId(id)) throw new ArgumentException("Unexpected app id");
+            if (!WingetText.IsSafeVersion(version)) throw new ArgumentException("Unexpected version");
+            if (scope != "machine" && scope != "user" && scope != "") throw new ArgumentException("Unexpected scope");
+            return "install --id " + id + " --version " + version + " --exact --source winget --silent --force" + (scope == "" ? "" : " --scope " + scope) + " --accept-package-agreements --accept-source-agreements --disable-interactivity";
+        }
+
         /// <summary>For the helper that asks only once: what Windows calls the installed app with this id.</summary>
         public static List<string> Names(string id) {
             if (!WingetText.IsSafeId(id)) throw new ArgumentException("Unexpected app id");
@@ -214,7 +295,12 @@ namespace Sorted {
 
         /// <param name="skip">Set when the user wants to go on without this app.</param>
         public static Output Upgrade(string id, Action<string> onLine, bool system = false, WaitHandle skip = null) {
-            var done = Run(UpgradeArguments(id), onLine, system, new DownloadWatch(Downloads.All, null, Downloads.Traffic), skip, () => Downloads.Underway(id));
+            return Install(UpgradeArguments(id), id, onLine, system, skip);
+        }
+        public static Output Back(string id, string version, string scope, Action<string> onLine, WaitHandle skip = null) { return Install(BackArguments(id, version, scope), id, onLine, false, skip); }
+
+        static Output Install(string arguments, string id, Action<string> onLine, bool system, WaitHandle skip) {
+            var done = Run(arguments, onLine, system, new DownloadWatch(Downloads.All, null, Downloads.Traffic), skip, () => Downloads.Underway(id));
             if (done.ExitCode == Stalled || done.ExitCode == Skipped) Downloads.Drop(id);
             return done;
         }
@@ -265,6 +351,16 @@ namespace Sorted {
         public static bool IsOpen(string folder, List<string> running) {
             var root = OwnFolder(folder);
             return root != null && running.Any(p => p.StartsWith(root, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>The first of these apps that is closed, and stays closed for a moment: some start again by themselves. Null when nobody closes one.</summary>
+        public static AppItem WaitForClose(List<AppItem> apps, WaitHandle enough, Func<List<string>> running, int every, TimeSpan patience) {
+            var end = DateTime.UtcNow + patience; var seen = new HashSet<AppItem>();
+            while (!enough.WaitOne(every) && DateTime.UtcNow < end) {
+                var now = running();
+                foreach (var a in apps) if (IsOpen(a.Folder, now)) seen.Remove(a); else if (!seen.Add(a)) return a;
+            }
+            return null;
         }
 
         public static string OwnFolder(string folder) {
