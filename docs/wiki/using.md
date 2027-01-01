@@ -11,20 +11,20 @@
 |---|---|---|
 | **Routine** | Nothing about this update stood out | They're ticked for you. Press **Update** |
 | **Check before updating** | There's a reason to look first, and Sorted tells you what it is | Read the note, then tick it if you're ready |
-| **Version unclear** | winget doesn't know exactly which version you have, or leaves the update out of its own list | Update it in the app itself, or from its website |
+| **Version unclear** | winget doesn't know exactly which version you have, or leaves the update out of its own list | You may already have the new version. Tick it if you want to update anyway. Sorted never ticks these for you |
 
 "Routine" doesn't mean "safe". No tool can promise that an update won't break something.
 
 An app lands in **Check before updating** when:
 
 - it holds data that a bad update could damage, such as a database
-- it's open right now
+- it's open right now. Sorted updates it once you close it
 - the first number of its version goes up, such as 29 to 33. Years don't count
 - it's a creative tool whose new version may save projects that the old one can't open
 
 ## Update
 
-1. Tick the apps you want. The button says how many that is, and names any app you ticked from **Check before updating**.
+1. Tick the apps you want. The button says how many that is, and the line beside it names any app you ticked that has a note.
 2. Press **Update**. This also accepts the licence terms of those apps, so that installs don't stop to ask.
 3. If Windows asks for permission, choose **Yes**. It asks at most once per run, and only when an app is installed for everyone on the PC. You can also have it [ask only once](#ask-for-permission-only-once). If you choose **No**, those apps are left alone and the others still update.
 
@@ -46,7 +46,9 @@ If nothing comes in for 10 minutes, Sorted gives up on that download and goes on
 
 You can keep using your PC, or step away: it won't go to sleep by itself until the run is done. **Stop after this app** finishes the current install and skips the rest. If you close the window during an install, Sorted asks whether to keep going or close when the current app is done.
 
-An app that is open when its turn comes is skipped. Sorted never closes your apps.
+An app that is open when its turn comes goes to the end. When only open apps are left, Sorted waits and updates each one as soon as you close it. Press **Don't wait** to finish without them. After an hour, Sorted finishes by itself. It never closes your apps.
+
+If you're in another window, you get a notification when Sorted needs an app closed, and when the run is done.
 
 ## The update summary
 
@@ -56,6 +58,21 @@ An app that is open when its turn comes is skipped. Sorted never closes your app
 </picture>
 
 When a run ends, you see what changed, the old and new versions, what failed and why, and whether to restart. **Try again** updates the same summary. **Copy summary** gives you the text, which helps if you report a problem.
+
+## See what's new
+
+Open the **⋯** menu beside an update and choose **What's new**. It opens the release notes in your browser. It's only there when winget has a link, which takes a few seconds to arrive after a check.
+
+## Go back a version
+
+If an update causes trouble, open **History**, then the **⋯** menu beside the app, and choose **Go back to** its old version. Sorted checks that winget still has that version, and asks before it does anything.
+
+- **Settings and files may not survive.** What the newer version saved may not open in the older one. Keep a copy of anything you can't lose.
+- Afterwards, Sorted skips the version you left, and tells you when a newer one is out. To get it back, use **Stop skipping** under **Settings**.
+- Windows always asks for permission for apps that are installed for everyone, even if you chose **Ask for permission only once**.
+- Only an app's latest update can be taken back, and only if Sorted did it.
+- Databases and virtual machines can't go back, because an older version could damage their data. Neither can apps packaged the way Store apps are.
+- Some installers refuse to replace a newer version. Sorted then says so. It never removes the app first, so you keep the one you have.
 
 ## Check daily
 

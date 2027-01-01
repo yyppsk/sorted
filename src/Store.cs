@@ -13,7 +13,7 @@ namespace Sorted {
     /// <summary>An app the user doesn't want to see. An empty version means every version.</summary>
     public class SkippedApp { public string Id = "", Name = "", Version = ""; }
 
-    public class PastApp { public string Id = "", Name = "", From = "", To = "", Note = ""; public bool Ok; }
+    public class PastApp { public string Id = "", Name = "", From = "", To = "", Note = ""; public bool Ok; /* went back to an older version */ public bool Back; }
     public class PastRun { public DateTime When; public List<PastApp> Apps = new List<PastApp>(); }
 
     /// <summary>
@@ -62,7 +62,7 @@ namespace Sorted {
             foreach (var r in root.Elements("run"))
                 Runs.Add(new PastRun {
                     When = XmlConvert.ToDateTime(Text(r, "when"), XmlDateTimeSerializationMode.Local),
-                    Apps = r.Elements("app").Select(a => new PastApp { Id = Text(a, "id"), Name = Text(a, "name"), From = Text(a, "from"), To = Text(a, "to"), Note = Text(a, "note"), Ok = Text(a, "ok") == "yes" }).ToList()
+                    Apps = r.Elements("app").Select(a => new PastApp { Id = Text(a, "id"), Name = Text(a, "name"), From = Text(a, "from"), To = Text(a, "to"), Note = Text(a, "note"), Ok = Text(a, "ok") == "yes", Back = Text(a, "back") == "yes" }).ToList()
                 });
         }
 
@@ -75,7 +75,7 @@ namespace Sorted {
                     new XElement("settings", Pair("theme", Theme), Pair("animations", OnOff(Animations)), Pair("sounds", OnOff(Sounds)), Pair("checkOnOpen", OnOff(CheckOnOpen)), Pair("tickRoutine", OnOff(TickRoutine)), Pair("tellNew", OnOff(TellNew)), Pair("checkDaily", OnOff(CheckDaily)), Pair("hiddenVersion", HiddenVersion), Pair("downloaded", Downloaded.ToString(CultureInfo.InvariantCulture))),
                     Skips.Select(s => new XElement("skip", Pair("id", s.Id), Pair("name", s.Name), Pair("version", s.Version))),
                     Runs.Select(r => new XElement("run", Pair("when", XmlConvert.ToString(r.When, XmlDateTimeSerializationMode.Local)),
-                        r.Apps.Select(a => new XElement("app", Pair("id", a.Id), Pair("name", a.Name), Pair("from", a.From), Pair("to", a.To), Pair("ok", a.Ok ? "yes" : "no"), Pair("note", a.Note))))));
+                        r.Apps.Select(a => new XElement("app", Pair("id", a.Id), Pair("name", a.Name), Pair("from", a.From), Pair("to", a.To), Pair("ok", a.Ok ? "yes" : "no"), Pair("note", a.Note), a.Back ? Pair("back", "yes") : null)))));
                 Directory.CreateDirectory(folder);
                 // Written beside the old file first, so a crash halfway can't lose what was there
                 var fresh = FilePath + ".new";

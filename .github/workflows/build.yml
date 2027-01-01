@@ -43,6 +43,11 @@ jobs:
         shell: powershell
         run: .\installer\test-helper.ps1 dist\Sorted.exe
 
+      # Real apps back to a real older version, and an installer that refuses
+      - name: Take apps back a version
+        shell: powershell
+        run: .\installer\test-back.ps1 dist\Sorted.exe
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Sorted

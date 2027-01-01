@@ -37,15 +37,18 @@ namespace Sorted {
             return hit == null ? null : hit.Note;
         }
 
+        /// <summary>The note for apps that hold data, or null.</summary>
+        public string Precious(string id) { return Find("always", id); }
+
         public void Sort(AppItem a, bool open) {
             var from = Numbers(a.From); var to = Numbers(a.To);
-            if (from == null) { Put(a, Group.Unclear, a.From.StartsWith("<") || a.From.StartsWith(">") ? "Only a rough version is known." : "Windows doesn\u2019t say which version you have."); return; }
+            if (from == null) { Put(a, Group.Unclear, a.From.StartsWith("<") || a.From.StartsWith(">") ? "Only a rough version is known. You may already have " + a.To + "." : "Windows doesn\u2019t say which version you have. It may be " + a.To + " already."); return; }
             if (to == null) { Put(a, Group.Unclear, "The new version has no number."); return; }
-            if (!a.Listed) { Put(a, Group.Unclear, "winget\u2019s own update list leaves this one out."); return; }
+            if (!a.Listed) { Put(a, Group.Unclear, "winget\u2019s own update list leaves this one out. It may not install."); return; }
 
             var note = Find("always", a.Id);
             if (note != null) { Put(a, Group.Check, note); return; }
-            if (open) { Put(a, Group.Check, Find("open", a.Id) ?? "Open right now. Close it before updating."); return; }
+            if (open) { Put(a, Group.Check, Find("open", a.Id) ?? "Open right now. Sorted waits until you close it."); return; }
             // 2025.1 to 2026.1 is a new year, not a big jump
             if (to[0] > from[0] && from[0] < 1990) { Put(a, Group.Check, "Big jump, " + from[0] + " to " + to[0] + ". Check what changed first."); return; }
             note = Find("feature", a.Id);

@@ -10,7 +10,7 @@ Say what an attacker could do, the steps to show it, and your Sorted and Windows
 
 ## What counts
 
-- Getting the admin helper to do anything other than "update this app ID". With **Ask for permission only once** on, other programs the user runs can ask it for that too, which is known and explained in the setting. So is that the helper is a copy of the `Sorted.exe` on disk at the moment the setting is turned on, because Sorted isn't signed yet. The [guide](docs/wiki/how-it-works.md#asking-only-once) also names one known gap, for apps that never tell Windows their folder. Anything more is a flaw.
+- Getting the admin helper to do anything other than updating an app by its ID, or going back to a version in winget's catalogue after the user said yes to the prompt. With **Ask for permission only once** on, other programs the user runs can ask it for that too, which is known and explained in the setting. So is that the helper is a copy of the `Sorted.exe` on disk at the moment the setting is turned on, because Sorted isn't signed yet. The [guide](docs/wiki/how-it-works.md#asking-only-once) also names one known gap, for apps that never tell Windows their folder. Anything more is a flaw.
 - Getting Sorted to install an app or a source the user didn't choose.
 - Anything that turns off or gets around winget's file checks.
 - Another program or user on the PC gaining rights through Sorted.

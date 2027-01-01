@@ -19,6 +19,16 @@ namespace Sorted.Tests {
             foreach (var never in new[] { "--force", "--ignore-security-hash", "--all", "--override", "--custom", "--uninstall-previous" }) Check.True(!a.Contains(never), "must never use " + never);
         }
 
+        public static void TheWayBackIsFixedToo() {
+            Check.Equal("install --id A.B --version 1.0-rc+2 --exact --source winget --silent --force --scope machine --accept-package-agreements --accept-source-agreements --disable-interactivity", Winget.BackArguments("A.B", "1.0-rc+2", "machine"));
+            Check.True(!Winget.BackArguments("A.B", "1", "").Contains("--scope"), "no scope when the installer doesn't say");
+            foreach (var never in new[] { "--ignore-security-hash", "--override", "--custom", "--uninstall-previous", "--location" }) Check.True(!Winget.BackArguments("A.B", "1", "user").Contains(never), "must never use " + never);
+            Action<string, string, string> refuses = (id, version, scope) => { bool threw = false; try { Winget.BackArguments(id, version, scope); } catch (ArgumentException) { threw = true; } Check.True(threw, "should refuse " + id + " " + version + " " + scope); };
+            foreach (var id in Bad) refuses(id, "1.0", "user");
+            foreach (var version in new[] { null, "", " 1", "1 --all", "-1", "--force", "1\"", "1;calc", "1\n", "< 1.0", "..\\1", new string('1', 101) }) refuses("A.B", version, "user");
+            refuses("A.B", "1", "all");
+        }
+
         public static void TheWingetCommandRefusesUnsafeIds() {
             foreach (var id in Bad) {
                 bool threw = false;
@@ -39,7 +49,7 @@ namespace Sorted.Tests {
                     Check.True(!WingetText.IsSafeId(id), "stop before sending '" + id + "'");
                     Check.Equal("exit -1", Ask(reader, writer, "upgrade " + id), id);
                 }
-                foreach (var request in new[] { "", "format-disk", "UPGRADE No.Such.App", "install No.Such.App", "uninstall No.Such.App", "upgrade", " upgrade No.Such.App", "remove" })
+                foreach (var request in new[] { "", "format-disk", "UPGRADE No.Such.App", "install No.Such.App", "uninstall No.Such.App", "back No.Such.App 1.0", "back user No.Such.App 1.0", "back machine No.Such.App", "back machine No.Such.App 1.0 --all", "back machine No.Such.App --all", "back machine --all 1.0", "back machine No.Such.App ", "upgrade", " upgrade No.Such.App", "remove" })
                     Check.Equal("exit -1", Ask(reader, writer, request), "'" + request + "'");
                 Check.Equal("exit 1", Ask(reader, writer, "can skip"), "it can skip");
                 writer.WriteLine("skip"); // comes too late, so there's nothing to answer
@@ -47,6 +57,19 @@ namespace Sorted.Tests {
                 pipe.Dispose();
                 Check.True(served.Wait(5000), "the helper should stop when the window goes away");
                 Check.Equal(0, served.Result, "exit code");
+            }
+        }
+
+        /// <summary>An older version can bring back a hole that was closed. Whoever reaches the quiet helper must not get that from it.</summary>
+        public static void TheQuietHelperNeverGoesBack() {
+            var name = "sorted-test-" + Guid.NewGuid().ToString("N");
+            using (var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous)) {
+                var served = Task.Run(() => Helper.Talk(name, null, () => true));
+                Connect(pipe);
+                var reader = new StreamReader(pipe, new UTF8Encoding(false)); var writer = new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = true };
+                Check.Equal("sorted 1", Hear(reader, "a hello"));
+                foreach (var request in new[] { "back machine No.Such.App 1.0", "back any No.Such.App 1.0" }) Check.Equal("exit -1", Ask(reader, writer, request), request);
+                pipe.Dispose(); Check.True(served.Wait(5000), "the helper should stop when the window goes away");
             }
         }
 

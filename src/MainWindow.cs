@@ -27,6 +27,11 @@ namespace Sorted {
         Screen shown; Page? page; string said; bool asking, offered, awake; int toasts;
 
         public bool CloseWithoutAsking;
+        /// <summary>How news reaches a user who is in another window, and how it goes away again. Left out in the tests.</summary>
+        public Action<string, string> Notify;
+        public Action Unnotify;
+        public Func<bool> Looking;
+        bool notified;
 
         /// <summary>Too little room for the names in the sidebar, so it only shows icons.</summary>
         public static readonly DependencyProperty NarrowProperty = DependencyProperty.Register("Narrow", typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
@@ -56,6 +61,9 @@ namespace Sorted {
             Find<ListBox>("Nav").SelectionChanged += (s, e) => { var at = ((ListBox)s).SelectedIndex; if (at < 0 || (Page)at == session.Page) return; Sounds.Play(Sound.Tap); session.Go((Page)at); };
             toastTime.Tick += (s, e) => { if (Find<UIElement>("Toast").IsMouseOver) return; toastTime.Stop(); LeaveToast(); session.HideToast(); };
             session.PropertyChanged += Follow;
+            TaskbarItemInfo = new TaskbarItemInfo(); Looking = () => IsActive;
+            session.News += (head, text) => { if (Looking() || Notify == null) return; notified = true; Notify(head, text); };
+            Activated += (s, e) => { if (!notified) return; notified = false; Unnotify(); };
             session.CloseNow += () => { CloseWithoutAsking = true; Close(); };
             UserPreferenceChangedEventHandler themed = (s, e) => Dispatcher.BeginInvoke(new Action(() => { ApplyTheme(); SetMotion(); }));
             SystemEvents.UserPreferenceChanged += themed;
@@ -96,6 +104,8 @@ namespace Sorted {
                 case "ThemeAuto": session.Theme = "auto"; break;
                 case "ThemeLight": session.Theme = "light"; break;
                 case "ThemeDark": session.Theme = "dark"; break;
+                case "GoBack": session.GoBack(); break;
+                case "StayHere": session.StayHere(); break;
                 case "KeepUpdating": session.KeepUpdating(); break;
                 case "CloseWhenDone": session.CloseWhenDone(); break;
                 case "MinimizeWindow": SystemCommands.MinimizeWindow(this); return;
@@ -109,9 +119,10 @@ namespace Sorted {
 
         RadioButton Choice(string theme) { return Find<RadioButton>(theme == "light" ? "ThemeLight" : theme == "dark" ? "ThemeDark" : "ThemeAuto"); }
 
-        void OpenPage(string address) {
-            try { using (Process.Start(new ProcessStartInfo(address) { UseShellExecute = true })) { } }
-            catch (Exception) { session.CouldNotOpenPage(); }
+        void OpenPage(string address) { if (!Browse(address)) session.CouldNotOpenPage(); }
+        static bool Browse(string address) {
+            try { using (Process.Start(new ProcessStartInfo(address) { UseShellExecute = true })) return true; }
+            catch (Exception) { return false; }
         }
 
         void Copy() {
@@ -125,28 +136,34 @@ namespace Sorted {
 
         /// <summary>The menu beside an app. Made when it is needed, with the colours of that moment.</summary>
         public ContextMenu MenuFor(Button button) {
-            var app = (AppItem)button.DataContext;
+            var app = button.DataContext as AppItem; var line = button.DataContext as Line;
             // The shadow needs room around the menu, which the offsets take back
             var menu = new ContextMenu { Style = (Style)root.FindResource("Menu"), PlacementTarget = button, Placement = PlacementMode.Custom, CustomPopupPlacementCallback = (size, target, offset) => new[] {
                 new CustomPopupPlacement(new Point(target.Width - size.Width + 16, target.Height), PopupPrimaryAxis.Horizontal), new CustomPopupPlacement(new Point(target.Width - size.Width + 16, 16 - size.Height), PopupPrimaryAxis.Horizontal) } };
             foreach (var name in Names) menu.Resources[name] = Resources[name];
-            AutomationProperties.SetName(menu, app.MoreName);
+            AutomationProperties.SetName(menu, app == null ? line.MoreName : app.MoreName);
+            if (app == null) { Entry(menu, "Go back to " + line.From, () => session.AskBack(line)); return menu; }
+            if (app.Notes != "") Entry(menu, "What\u2019s new in " + app.To, () => { if (!Browse(app.Notes)) session.CouldNotOpenNotes(); });
             foreach (var always in new[] { false, true }) {
                 bool forever = always;
-                var entry = new MenuItem { Style = (Style)root.FindResource("MenuEntry"), Header = always ? "Always skip this app" : "Skip this version" };
-                entry.Click += (s, e) => {
+                Entry(menu, always ? "Always skip this app" : "Skip this version", () => {
                     bool keys = InputManager.Current.MostRecentInputDevice is KeyboardDevice;
-                    Sounds.Play(Sound.Tap); session.Skip(app, forever);
+                    session.Skip(app, forever);
                     // The row is on its way out, so the keyboard goes to the way back
                     Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => (keys ? Find<UIElement>("Undo") : Head()).Focus()));
-                };
-                menu.Items.Add(entry);
+                });
             }
             return menu;
         }
 
+        void Entry(ContextMenu menu, string text, Action act) {
+            var entry = new MenuItem { Style = (Style)root.FindResource("MenuEntry"), Header = text };
+            entry.Click += (s, e) => { Sounds.Play(Sound.Tap); act(); };
+            menu.Items.Add(entry);
+        }
+
         protected override void OnPreviewKeyDown(KeyEventArgs e) {
-            if (e.Key == Key.Escape && session.Closing) { session.KeepUpdating(); e.Handled = true; }
+            if (e.Key == Key.Escape && session.Asking) { if (session.Closing) session.KeepUpdating(); else session.StayHere(); e.Handled = true; }
             base.OnPreviewKeyDown(e);
         }
 
@@ -172,11 +189,11 @@ namespace Sorted {
             }
             // The headline tells a screen reader what's new. Someone moving through the sidebar keeps their place there,
             // and history and settings have nothing to do with a check that finishes.
-            if (moved && !session.Closing && !Find<UIElement>("Nav").IsKeyboardFocusWithin && (turned || session.Page == Page.Home || session.Page == Page.Updates)) Head().Focus();
+            if (moved && !session.Asking && !Find<UIElement>("Nav").IsKeyboardFocusWithin && (turned || session.Page == Page.Home || session.Page == Page.Updates)) Head().Focus();
 
-            if (session.Closing != asking) {
-                asking = session.Closing;
-                Dispatcher.BeginInvoke(new Action(() => (asking ? Find<UIElement>("KeepUpdating") : Head()).Focus()));
+            if (session.Asking != asking) {
+                asking = session.Asking; // the harmless answer has the keyboard
+                Dispatcher.BeginInvoke(new Action(() => (session.Closing ? Find<UIElement>("KeepUpdating") : session.GoingBack ? Find<UIElement>("StayHere") : Head()).Focus()));
             }
             if (session.Toasts != toasts) { toasts = session.Toasts; toastTime.Stop(); toastTime.Start(); }
             if (e != null && e.PropertyName == "Theme") ApplyTheme();
@@ -184,7 +201,13 @@ namespace Sorted {
             if (e != null && e.PropertyName == "Sounds") Sounds.On = session.Sounds;
             Motion.SetX(Find<UIElement>("ThemeThumb"), session.Theme == "light" ? 132 : session.Theme == "dark" ? 264 : 0);
 
-            if (session.Busy != awake) Native.StayAwake(awake = session.Busy); // nobody has to stay to keep the PC on
+            bool works = session.Busy && !session.Waiting;
+            if (works != awake) Native.StayAwake(awake = works); // nobody has to stay to keep the PC on
+
+            var state = works ? TaskbarItemProgressState.Normal : session.Busy ? TaskbarItemProgressState.Paused : TaskbarItemProgressState.None;
+            if (TaskbarItemInfo.ProgressState != state) TaskbarItemInfo.ProgressState = state;
+            double part = Math.Max(0.03, session.Part); // a bar that is empty can't be seen
+            if (session.Busy && TaskbarItemInfo.ProgressValue != part) TaskbarItemInfo.ProgressValue = part;
 
             if (session.ShowNew != offered) {
                 offered = session.ShowNew;
