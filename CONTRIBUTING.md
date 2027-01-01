@@ -96,7 +96,7 @@ Say what the change does, as an instruction, in one short line: `Skip apps that 
 
 ### Code that runs as admin
 
-[`src/Helper.cs`](src/Helper.cs) and [`src/Quiet.cs`](src/Quiet.cs) get extra care. The helper takes an app ID and nothing else, checks it, and builds the winget command itself. Please don't widen that. If you think you have to, open an issue first.
+[`src/Helper.cs`](src/Helper.cs) and [`src/Quiet.cs`](src/Quiet.cs) get extra care. The helper takes an app ID, and a version when going back. It checks them, and builds the winget command itself. Please don't widen that. If you think you have to, open an issue first.
 
 ## What happens next
 

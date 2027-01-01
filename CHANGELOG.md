@@ -4,6 +4,22 @@ What changed in each release, for the people who use Sorted. The newest is first
 
 ## [Unreleased]
 
+## [0.1.0-beta.8] - 2027-01-01
+
+Open apps no longer get left out, and you can undo an update that causes trouble.
+
+### Added
+
+- **Open apps wait their turn.** Sorted does the rest first, then updates each open app once you close it. **Don't wait** ends the run without them.
+- **Go back a version.** In **History**, open the **⋯** menu beside an app. Sorted asks first, and then skips the version you left. Databases and a few other apps can't go back.
+- **What's new.** The **⋯** menu beside an update opens its release notes, when winget has a link to them.
+- **Know when it's done.** The taskbar icon shows progress, and a notification tells you when a run ends or waits for an app to be closed. You only get one if you're in another window.
+- **Apps with an unclear version can be updated.** They're never ticked for you.
+
+### Changed
+
+- An app that never says which version it is no longer comes back after each update. You see it again when there's a newer version.
+
 ## [0.1.0-beta.7] - 2026-12-27
 
 If you use **Ask for permission only once**, turn it off and on again after this update. Then you can skip every app, and a stuck download can't hold up the rest.

@@ -43,7 +43,10 @@ namespace Sorted {
                 session.AskReleases = Releases.Fetch; session.Updater = new Updater(); session.SetDaily = Daily.Set;
                 if (args.Contains("--updated")) { session.AfterUpdate(true); Updater.CleanUp(); }
                 else if (args.Contains("--not-updated")) session.AfterUpdate(false);
-                var window = new MainWindow(session);
+                var window = new MainWindow(session) {
+                    Notify = (head, text) => Task.Run(() => { try { Notice.Register(); Notice.Show(head, text, "run"); } catch (Exception) { } }),
+                    Unnotify = () => Task.Run(() => { try { Notice.Remove("run"); } catch (Exception) { } })
+                };
                 app.SessionEnding += (s, e) => window.CloseWithoutAsking = true; // never hold up a shutdown
                 ThreadPool.RegisterWaitForSingleObject(show, (s, timedOut) => ui(window.BringForward), null, Timeout.Infinite, false);
                 session.Open();

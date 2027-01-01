@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Threading;
 
 namespace Sorted {
     public enum Page { Home, Updates, History, Settings }
@@ -29,7 +30,9 @@ namespace Sorted {
         Queue<AppItem> todo = new Queue<AppItem>();
         AppItem current;
         int total;
-        bool stopping, closeAtEnd, copied, elevated;
+        readonly List<AppItem> held = new List<AppItem>(); // apps that are open. They come last, each as soon as it is closed
+        ManualResetEvent enough = new ManualResetEvent(false); // set when the user doesn't want to wait for them any longer
+        bool stopping, closeAtEnd, copied, elevated, waiting, toldWaiting;
         UpgradeResult noAdmin; // why admin rights aren't available, once that is known
         PastRun record; // this run's entry in the history, so that a retry updates it instead of adding another
 
@@ -39,7 +42,7 @@ namespace Sorted {
             Run = new List<AppItem>(); Groups = new List<Section>();
             Tiles = new[] { Group.Routine, Group.Check, Group.Unclear }.Select(g => new Tile(g)).ToList();
             History = new ObservableCollection<PastRunView>(this.store.Runs.Select((r, i) => new PastRunView(r, this.store, i == 0)));
-            ListRecent(); ListSkips();
+            ListRecent(); ListSkips(); OfferBack();
             Describe();
         }
 
@@ -58,6 +61,8 @@ namespace Sorted {
         public bool Checking { get { return Screen == Screen.Checking; } }
         public bool ShowsGroups { get { return Screen == Screen.Updates || Screen == Screen.Checking; } }
         public bool ShowsRun { get { return Screen == Screen.Updating || Screen == Screen.Summary; } }
+        /// <summary>The run has nothing left to do but wait for the user to close an app.</summary>
+        public bool Waiting { get { return waiting; } }
         /// <summary>Progress of the run, from 0 to 1.</summary>
         public double Part { get; private set; }
 
@@ -81,12 +86,16 @@ namespace Sorted {
         /// <summary>True while asking whether to close during an install.</summary>
         public bool Closing { get; private set; }
         public string CloseHead { get { return current == null ? "" : current.Name + " is still installing"; } }
+        /// <summary>A question covers the window.</summary>
+        public bool Asking { get { return Closing || GoingBack; } }
         public string CloseText {
-            get { return App.Name + " will close when it finishes" + (todo.Count == 0 ? "." : ", and skip the " + Count(todo.Count, "app", "apps") + " after it."); }
+            get { return App.Name + " will close when it finishes" + (todo.Count + held.Count == 0 ? "." : ", and skip the " + Count(todo.Count + held.Count, "app", "apps") + " after it."); }
         }
 
         /// <summary>Raised when the user chose to close once the current app finished.</summary>
         public event Action CloseNow;
+        /// <summary>Raised with a headline and a line when a run ends, or needs the user. The window passes it on when nobody is looking.</summary>
+        public event Action<string, string> News;
 
         // ---------- settings ----------
 
@@ -155,7 +164,7 @@ namespace Sorted {
         /// <summary>Home shows it until the user hides it, and again when the next version is out.</summary>
         public bool NewOnHome { get { return HasNew && store.HiddenVersion != newVersion; } }
         /// <summary>The panel floats over Home. It makes way for a short message and for the question about closing.</summary>
-        public bool ShowNew { get { return NewOnHome && Page == Page.Home && !Closing && !ToastUp && !Busy; } }
+        public bool ShowNew { get { return NewOnHome && Page == Page.Home && !Asking && !ToastUp && !Busy; } }
         public string NewName { get { return getting ? got < 0 ? "Starting" : got < 100 ? "Downloading, " + got + "%" : "Restarting" : App.Name + " " + newVersion; } }
         public string NewText { get { return getting ? NewName : App.Name + " " + newVersion + " is available"; } }
         public string NewSpoken { get { return "Update now to " + App.Name + " " + newVersion + ". " + NewHint; } }
@@ -202,6 +211,7 @@ namespace Sorted {
             set { store.TellNew = value; Keep("TellNew"); if (value) LookForNew(); else { asked = new DateTime(); SetNew(""); } }
         }
         public void HideNew() { store.HiddenVersion = newVersion; Changed("NewOnHome"); Changed("ShowNew"); Keep("HiddenVersion"); }
+        public void CouldNotOpenNotes() { Toast("Couldn\u2019t open your browser.", null); }
         public void CouldNotOpenPage() { Toast("Couldn\u2019t open your browser. The download is at github.com/yyppsk/sorted.", null); }
 
         /// <summary>Runs beside a check for updates and never holds it up. No answer is no news: it asks again at the next check.</summary>
@@ -259,7 +269,7 @@ namespace Sorted {
         void Checked(CheckResult result) {
             known = result.Problem == null;
             if (!known) { problem = result.Problem; items = new List<AppItem>(); Regroup(); Screen = Screen.CheckFailed; Say = "Couldn\u2019t check for updates"; Describe(); return; }
-            when = DateTime.Now; items = result.Items;
+            when = DateTime.Now; items = result.Items.Where(a => !JustDone(a)).ToList();
             foreach (var a in items) {
                 var app = a;
                 // A version that was skipped has done its job once a newer one is out
@@ -269,6 +279,31 @@ namespace Sorted {
             }
             ListSkips(); Regroup();
             Screen = Screen.Updates; Say = ""; Describe();
+            FindNotes(items.Where(a => a.FindNotes != null).ToList());
+        }
+
+        /// <summary>
+        /// Some apps never say which version they are, so they would come back right after every update. The same version
+        /// isn't offered twice; a newer one is.
+        /// </summary>
+        bool JustDone(AppItem a) {
+            if (Rules.Numbers(a.From) != null) return false;
+            var last = store.Runs.SelectMany(r => r.Apps).FirstOrDefault(p => p.Ok && string.Equals(p.Id, a.Id, StringComparison.OrdinalIgnoreCase));
+            return last != null && !last.Back && last.To == a.To && Rules.Numbers(last.From) == null;
+        }
+
+        /// <summary>Takes a moment for each app, so it runs beside everything else. The menus have the link once it's there.</summary>
+        void FindNotes(List<AppItem> apps) {
+            if (apps.Count == 0) return;
+            background(() => {
+                foreach (var a in apps) {
+                    string found = null;
+                    try { found = a.FindNotes(); } catch (Exception) { }
+                    Uri page;
+                    // The address comes from the catalog, which anybody can add to. Only a web page may be opened.
+                    if (Uri.TryCreate(found, UriKind.Absolute, out page) && (page.Scheme == Uri.UriSchemeHttps || page.Scheme == Uri.UriSchemeHttp)) a.Notes = page.AbsoluteUri;
+                }
+            });
         }
 
         void Regroup() {
@@ -302,7 +337,8 @@ namespace Sorted {
         }
         public void UpdatesSecond() {
             if (!Updates.SecondOn) return;
-            if (Screen == Screen.Updating) { stopping = true; Describe(); }
+            if (waiting) { enough.Set(); Describe(); }
+            else if (Screen == Screen.Updating) { stopping = true; Describe(); }
             else Check(); // the summary's "Copy summary" is the window's job, because it owns the clipboard
         }
 
@@ -318,7 +354,8 @@ namespace Sorted {
         /// <summary>The window wants to close. False means the user is asked first.</summary>
         public bool MayClose() {
             if (Screen != Screen.Updating) return true;
-            Closing = true; Describe();
+            if (waiting) { stopping = closeAtEnd = true; enough.Set(); return false; } // nothing is installing, so there is nothing to ask
+            GoingBack = false; Closing = true; Describe();
             return false;
         }
         public void KeepUpdating() { Closing = closeAtEnd = false; Describe(); }
@@ -391,16 +428,18 @@ namespace Sorted {
 
         void Start(List<AppItem> apps) {
             foreach (var a in Run) a.Finished = false;
+            held.Clear(); enough = new ManualResetEvent(false); waiting = toldWaiting = false;
             foreach (var a in apps) { a.Problem = a.Detail = ""; a.Outcome = Outcome.Waiting; }
             todo = new Queue<AppItem>(apps); total = apps.Count;
             stopping = closeAtEnd = copied = elevated = false; noAdmin = null;
-            Screen = Screen.Updating; Say = "Updating " + Count(total, "app", "apps");
+            Screen = Screen.Updating; Say = total == 1 && apps[0].Back ? "Going back to " + apps[0].Name + " " + apps[0].To : "Updating " + Count(total, "app", "apps");
             Go(Page.Updates);
             Next();
         }
 
         void Next() {
-            if (stopping) while (todo.Count > 0) todo.Dequeue().Outcome = Outcome.Stopped;
+            if (stopping) { while (todo.Count > 0) todo.Dequeue().Outcome = Outcome.Stopped; foreach (var a in held) a.Outcome = Outcome.WasOpen; held.Clear(); }
+            if (todo.Count == 0 && held.Count > 0) { WaitForClose(); return; }
             if (todo.Count == 0) { background(() => { try { engine.EndRun(); } catch (Exception) { } ui(Finish); }); return; }
             var app = current = todo.Dequeue();
             Describe();
@@ -414,20 +453,41 @@ namespace Sorted {
                 catch (Exception e) { result = new UpgradeResult { Outcome = Outcome.Failed, Problem = "The update stopped unexpectedly", Detail = e.Message }; }
                 ui(() => {
                     Meter(-1, 0);
+                    if (result.Outcome == Outcome.Held) { app.Outcome = Outcome.Held; held.Add(app); Next(); return; }
                     app.Problem = result.Problem; app.Detail = result.Detail; app.Outcome = result.Outcome;
                     if (app.Outcome == Outcome.WasOpen) Say = app.Name + " was skipped because it\u2019s open";
                     else if (app.Outcome == Outcome.NoPermission) Say = "Windows didn\u2019t get permission";
-                    else if (app.Outcome == Outcome.Failed) Say = app.Name + " couldn\u2019t be updated. " + app.Problem;
+                    else if (app.Outcome == Outcome.Failed) Say = app.Name + (app.Back ? " couldn\u2019t go back. " : " couldn\u2019t be updated. ") + app.Problem;
                     Next();
                 });
             });
         }
 
+        /// <summary>Everything else is done. Goes on with the first of these apps that gets closed.</summary>
+        void WaitForClose() {
+            var apps = held.ToList(); var stop = enough;
+            current = null; waiting = true; Closing = false; // that question was about an install
+            Say = "Close " + Names(apps, 2) + (apps[0].Back ? " to go back" : " to update " + (apps.Count == 1 ? "it" : "them")); Describe();
+            if (!toldWaiting) { toldWaiting = true; Tell(); }
+            background(() => {
+                AppItem closed = null;
+                try { closed = engine.WaitForClose(apps, stop); } catch (Exception) { }
+                ui(() => {
+                    waiting = false;
+                    if (closed == null) { foreach (var a in held) a.Outcome = Outcome.WasOpen; held.Clear(); }
+                    else { held.Remove(closed); closed.Outcome = Outcome.Waiting; todo.Enqueue(closed); }
+                    Next();
+                });
+            });
+        }
+
+        void Tell() { if (News != null) News(Updates.Head, Updates.Sub.Replace('\u00A0', ' ')); }
+
         UpgradeResult Update(AppItem app, Action<Outcome> phase, Action<DownloadState> download) {
-            if (engine.IsOpen(app)) return new UpgradeResult { Outcome = Outcome.WasOpen };
+            if (engine.IsOpen(app)) return new UpgradeResult { Outcome = Outcome.Held };
             if (app.AllUsers && !elevated && noAdmin == null) {
                 phase(Outcome.Asking);
-                try { elevated = engine.Elevate(Run.Where(a => a == app || a.AllUsers && a.Outcome == Outcome.Waiting).ToList()); if (!elevated) noAdmin = new UpgradeResult { Outcome = Outcome.NoPermission }; }
+                try { elevated = engine.Elevate(Run.Where(a => a == app || a.AllUsers && (a.Outcome == Outcome.Waiting || a.Outcome == Outcome.Held)).ToList()); if (!elevated) noAdmin = new UpgradeResult { Outcome = Outcome.NoPermission }; }
                 catch (Exception e) { noAdmin = new UpgradeResult { Outcome = Outcome.Failed, Problem = "Couldn\u2019t get admin rights", Detail = e.Message }; }
             }
             return app.AllUsers && !elevated ? noAdmin : engine.Upgrade(app, phase, download);
@@ -442,7 +502,56 @@ namespace Sorted {
             items = items.Where(a => !Done(a)).ToList(); Regroup();
             Say = "Finished"; Describe();
             if (Screen == Screen.Summary) Record();
-            if (closeAtEnd && CloseNow != null) CloseNow();
+            foreach (var a in Run.Where(a => a.Back && Done(a))) LeaveOut(a);
+            if (!closeAtEnd) Tell();
+            else if (CloseNow != null) CloseNow();
+        }
+
+        /// <summary>The version the user just left would be offered again at the next check.</summary>
+        void LeaveOut(AppItem a) {
+            store.Skips.RemoveAll(s => Same(s, a) && s.Version != "");
+            if (!store.Skips.Any(s => Same(s, a))) store.Skips.Add(new SkippedApp { Id = a.Id, Name = a.Name, Version = a.Newest });
+            foreach (var i in items.Where(i => string.Equals(i.Id, a.Id, StringComparison.OrdinalIgnoreCase))) { i.Skipped = true; i.Selected = false; }
+            ListSkips(); Describe(); Keep("Skips");
+        }
+
+        // ---------- going back a version ----------
+
+        /// <summary>The app that may go back, while the user is asked about it.</summary>
+        AppItem back; bool planning;
+        public bool GoingBack { get { return goingBack; } private set { goingBack = value; foreach (var name in new[] { "GoingBack", "Asking", "ShowNew" }) Changed(name); } }
+        bool goingBack;
+        public string BackHead { get { return back == null ? "" : "Go back to " + back.Name + " " + back.To + "?"; } }
+        public string BackText { get { return back == null ? "" : "Settings or files from " + back.From + " may not work in the older version. Sorted will skip " + back.Newest + " from now on."; } }
+
+        /// <summary>Asks winget first whether the version before is still to be had, then asks the user.</summary>
+        public void AskBack(Line line) {
+            if (Busy || Checking || planning) { Toast("Sorted is busy. Try again in a moment.", null); return; }
+            planning = true; Toast("Looking for " + line.Name + " " + line.From, null);
+            background(() => {
+                BackPlan plan;
+                try { plan = engine.PlanBack(line.Id, line.Name, line.From); } catch (Exception) { plan = new BackPlan { Problem = "winget didn\u2019t answer. Try again in a moment." }; }
+                ui(() => {
+                    planning = false;
+                    if (Busy || Checking || Closing) { Toast("Sorted is busy. Try again in a moment.", null); return; }
+                    if (plan.App == null) { Toast(plan.Problem, null); return; }
+                    back = plan.App; back.Back = true; HideToast();
+                    foreach (var name in new[] { "BackHead", "BackText" }) Changed(name);
+                    GoingBack = true;
+                });
+            });
+        }
+        public void StayHere() { GoingBack = false; }
+        public void GoBack() {
+            if (!GoingBack) return;
+            GoingBack = false;
+            if (Busy || Checking) return;
+            Run = new List<AppItem> { back }; record = null; Start(Run);
+        }
+
+        void OfferBack() {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var h in History) h.Offer(seen);
         }
 
         static bool Done(AppItem a) { return a.Outcome == Outcome.Updated || a.Outcome == Outcome.NeedsRestart; }
@@ -451,11 +560,11 @@ namespace Sorted {
             bool again = record != null;
             if (!again) { record = new PastRun(); store.Runs.Insert(0, record); }
             record.When = when;
-            record.Apps = Run.Select(a => new PastApp { Id = a.Id, Name = a.Name, From = a.FromText, To = a.To, Ok = Done(a), Note = PastNote(a) }).ToList();
+            record.Apps = Run.Select(a => new PastApp { Id = a.Id, Name = a.Name, From = a.FromText, To = a.To, Ok = Done(a), Note = PastNote(a), Back = a.Back }).ToList();
             foreach (var a in Run) store.KeepIcon(a.Id, a.Icon);
             if (again) History.RemoveAt(0);
             History.Insert(0, new PastRunView(record, store, true));
-            ListRecent(); Changed("NoHistory"); Keep("History");
+            ListRecent(); OfferBack(); Changed("NoHistory"); Keep("History");
         }
 
         static string PastNote(AppItem a) {
@@ -475,11 +584,11 @@ namespace Sorted {
         // ---------- wording ----------
 
         IEnumerable<AppItem> Live(Group group) { return items.Where(a => a.Live && a.Group == group); }
-        List<AppItem> Picks() { return items.Where(a => a.Selected && a.Live && a.CanPick).ToList(); }
+        List<AppItem> Picks() { return items.Where(a => a.Selected && a.Live).ToList(); }
 
         // Never "everything changed": WPF would rebuild every row of both lists, which drops the keyboard focus and
         // leaves screen readers holding rows that no longer count.
-        static readonly string[] Shown = { "Screen", "Busy", "Checking", "ShowsGroups", "ShowsRun", "Part", "NavCount", "NavSpoken", "Say", "Closing", "CloseHead", "CloseText", "ShowNew", "CanGetNew", "CanAskOnce" };
+        static readonly string[] Shown = { "Screen", "Busy", "Checking", "ShowsGroups", "ShowsRun", "Part", "NavCount", "NavSpoken", "Say", "Closing", "Asking", "Waiting", "CloseHead", "CloseText", "ShowNew", "CanGetNew", "CanAskOnce" };
 
         void Describe() {
             Part = 0;
@@ -509,54 +618,69 @@ namespace Sorted {
 
         void DescribeUpdates() {
             int routine = Live(Group.Routine).Count(), check = Live(Group.Check).Count(), unclear = Live(Group.Unclear).Count(), skipped = items.Count(a => a.Skipped);
-            if (routine + check == 0) {
-                // Never green while an update is known but held back, by the user or by winget
-                int held = Live(Group.Unclear).Count(a => !a.Listed);
-                Home.Set(skipped + held == 0 ? Badge.Good : Badge.Heads, unclear + skipped == 0 ? "Everything is up to date" : held > 0 ? "Nothing Sorted can update" : "No updates waiting",
-                    held > 0 ? "winget leaves " + Count(held, "update", "updates") + " out of its own list." : skipped > 0 ? Count(skipped, "app is", "apps are") + " skipped." : unclear > 0 ? Count(unclear, "app has", "apps have") + " an unclear version." : "Checked at " + when.ToShortTimeString() + ".", "", "Check again");
+            if (routine + check + unclear == 0) {
+                // Never green while the user holds an update back
+                Home.Set(skipped == 0 ? Badge.Good : Badge.Heads, skipped == 0 ? "Everything is up to date" : "No updates waiting", skipped > 0 ? Count(skipped, "app is", "apps are") + " skipped." : "Checked at " + when.ToShortTimeString() + ".", "", "Check again");
                 Updates.Set(Badge.None, "Updates", "Nothing is waiting.", "", "Check again");
                 return;
             }
-            var picks = Picks(); var risky = picks.Where(a => a.Group == Group.Check).ToList();
+            var picks = Picks(); var risky = picks.Where(a => a.Group != Group.Routine).ToList();
             var button = "Update " + Count(picks.Count, "app", "apps");
             var warning = risky.Count == 0 ? "" : "Includes " + Names(risky, 2) + ". Read the " + (risky.Count == 1 ? "note" : "notes") + " first.";
             var rest = string.Join(", ", new[] { check > 0 ? check + " to check first" : "", unclear > 0 ? unclear + " with an unclear version" : "" }.Where(s => s != ""));
 
-            Home.Set(Badge.Heads, routine > 0 ? Count(routine, "routine update is ready", "routine updates are ready") : Count(check, "update to check first", "updates to check first"),
+            if (routine + check == 0) {
+                // Nor green while winget holds one back. An app that merely won't say its version is no reason to worry
+                int left = Live(Group.Unclear).Count(a => !a.Listed);
+                Home.Set(skipped + left == 0 && picks.Count == 0 ? Badge.Good : Badge.Heads, left > 0 ? "Only unclear updates left" : "No updates waiting",
+                    warning != "" ? warning : left > 0 ? "winget leaves " + Count(left, "update", "updates") + " out of its own list." : Count(unclear, "app has", "apps have") + " an unclear version.",
+                    picks.Count > 0 ? button : "See " + (unclear == 1 ? "app" : "apps"), "Check again", warns: warning != "");
+            }
+            else Home.Set(Badge.Heads, routine > 0 ? Count(routine, "routine update is ready", "routine updates are ready") : Count(check, "update to check first", "updates to check first"),
                 warning != "" ? warning : routine == 0 ? "Read the note beside each one, then choose." : rest == "" ? "Nothing else is waiting." : rest + ".",
                 picks.Count > 0 ? button : "See updates", "Check again", warns: warning != "");
-            Updates.Set(Badge.None, "Updates", warning != "" ? warning : picks.Count + " of " + (routine + check) + " selected" + (!askOnce && picks.Any(a => a.AllUsers) ? ". Windows will ask for permission." : ""),
+            Updates.Set(Badge.None, "Updates", warning != "" ? warning : picks.Count + " of " + (routine + check + unclear) + " selected" + (!askOnce && picks.Any(a => a.AllUsers) ? ". Windows will ask for permission." : ""),
                 picks.Count > 0 ? button : "Nothing selected", "Check again", mainOn: picks.Count > 0, warns: warning != "");
         }
 
         void DescribeUpdating() {
-            int number = total - todo.Count; // the app being updated, counting from 1
-            string head = current == null ? "Finishing" : "Updating " + current.Name, sub = number + " of " + total + ". " + (current == null || current.Outcome == Outcome.Waiting ? "You can keep using your PC" : current.Note) + ".";
-            Part = (number - 1 + (current == null ? 0.1 : current.Part)) / total;
+            if (waiting) {
+                bool one = held.Count == 1;
+                Part = (double)(total - held.Count) / total;
+                string close = "Close " + Names(held, 2) + (held[0].Back ? " to go back" : " to update " + (one ? "it" : "them")), then = (total > held.Count ? total - held.Count + " of " + total + " done. " : "") + "Sorted carries on by itself after that.";
+                Home.Set(Badge.Heads, close, then, "See progress");
+                Updates.Set(Badge.None, close, then, "", "Don\u2019t wait", secondOn: !enough.WaitOne(0));
+                return;
+            }
+            int number = total - todo.Count - held.Count; // the app being updated, counting from 1
+            string head = current == null ? "Finishing" : current.Back ? "Going back to " + current.Name + " " + current.To : "Updating " + current.Name, sub = number + " of " + total + ". " + (current == null || current.Outcome == Outcome.Waiting ? "You can keep using your PC" : current.Note) + ".";
+            Part = Math.Max(0, number - 1 + (current == null ? 0.1 : current.Part)) / total;
             Home.Set(Badge.Busy, head, sub, "See progress");
-            Updates.Set(Badge.None, head, sub, "", stopping ? "Stopping after this app" : "Stop after this app", secondOn: !stopping && todo.Count > 0);
+            Updates.Set(Badge.None, head, sub, "", stopping ? "Stopping after this app" : "Stop after this app", secondOn: !stopping && todo.Count + held.Count > 0);
         }
 
         void DescribeSummary() {
             Func<Outcome, List<AppItem>> by = o => Run.Where(a => a.Outcome == o).ToList();
             List<AppItem> open = by(Outcome.WasOpen), failed = by(Outcome.Failed), refused = by(Outcome.NoPermission), stopped = by(Outcome.Stopped).Where(a => !a.LetGo).ToList(), let = by(Outcome.Stopped).Where(a => a.LetGo).ToList(), restart = by(Outcome.NeedsRestart);
             int done = by(Outcome.Updated).Count + restart.Count, n = Run.Count;
-            var left = items.Where(a => a.Live && a.CanPick).ToList();
-            var head = done == 0 ? "Nothing was updated" : done < n ? done + " of " + n + " apps updated" : n == 1 ? Run[0].Name + " updated" : n + " apps updated";
+            var left = items.Where(a => a.Live && a.Group != Group.Unclear).ToList();
+            bool went = n == 1 && Run[0].Back;
+            var head = went ? done == 1 ? "Back on " + Run[0].Name + " " + Run[0].To : Run[0].Name + " didn\u2019t go back" : done == 0 ? "Nothing was updated" : done < n ? done + " of " + n + " apps updated" : n == 1 ? Run[0].Name + " updated" : n + " apps updated";
 
             // Most important first, because only two sentences are shown. The rows below hold the rest.
             var say = new List<string>();
-            if (restart.Count > 0) say.Add("Restart your PC to finish " + (restart.Count == 1 ? "updating " + restart[0].Name : restart.Count + " of them") + ".");
-            if (failed.Count > 0) say.Add(Names(failed, 2) + " couldn\u2019t be updated.");
+            if (restart.Count > 0) say.Add("Restart your PC to finish " + (went ? "going back" : restart.Count == 1 ? "updating " + restart[0].Name : restart.Count + " of them") + ".");
+            if (failed.Count > 0) say.Add(went ? failed[0].Problem + "." : Names(failed, 2) + " couldn\u2019t be updated.");
             if (open.Count > 0) say.Add(Names(open, 2) + (open.Count == 1 ? " was open, so it was skipped." : " were open, so they were skipped."));
             if (refused.Count > 0) say.Add(Names(refused, 2) + (refused.Count == 1 ? " still needs permission." : " still need permission."));
+            if (went && done == 1) say.Add("Sorted will skip " + Run[0].Newest + ".");
             if (let.Count > 0) say.Add("You skipped " + Names(let, 2) + ".");
             if (stopped.Count > 0) say.Add("You stopped early, so " + Count(stopped.Count, "app was", "apps were") + " skipped.");
             if (restart.Count == 0 && done > 0) say.Add("No\u00A0restart\u00A0needed."); // stays together when the line wraps
             if (done == n && left.Count > 0) say.Add(left.Count + (left.All(a => a.Group == Group.Check) ? " more to check before updating." : " more waiting."));
             var sub = string.Join(" ", say.Take(2));
 
-            bool good = done == n && restart.Count == 0 && left.Count == 0 && !items.Any(a => a.Skipped || !a.Listed);
+            bool good = !went && done == n && restart.Count == 0 && left.Count == 0 && !items.Any(a => a.Skipped || !a.Listed);
             Home.Set(good ? Badge.Good : Badge.Heads, head, sub, "See summary", "Check again");
             Updates.Set(Badge.None, head, sub, "Done", copied ? "Copied" : "Copy summary");
         }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Reflection;
+using System.Threading;
 using System.Windows.Media;
 
 namespace Sorted {
@@ -13,7 +14,7 @@ namespace Sorted {
 
     public enum Group { Routine, Check, Unclear }
 
-    public enum Outcome { None, Waiting, Asking, Downloading, Installing, Updated, NeedsRestart, WasOpen, Failed, Stopped, NoPermission }
+    public enum Outcome { None, Waiting, Held, Asking, Downloading, Installing, Updated, NeedsRestart, WasOpen, Failed, Stopped, NoPermission }
 
     public class Notifier : INotifyPropertyChanged {
         public event PropertyChangedEventHandler PropertyChanged;
@@ -53,12 +54,23 @@ namespace Sorted {
             set { if (selected == value) return; selected = value; Changed("Selected"); if (Ticked != null) Ticked(); }
         }
 
-        public bool CanPick { get { return Group != Group.Unclear; } }
         bool skipped;
         /// <summary>The user chose not to see this update. Its row folds away, but stays ready to come back.</summary>
         public bool Skipped { get { return skipped; } set { if (skipped == value) return; skipped = value; Changed("Skipped"); Changed("Live"); } }
         public bool Live { get { return !skipped; } }
         public string MoreName { get { return "More for " + Name; } }
+
+        /// <summary>Asks winget where this version's release notes are. Empty when nobody can tell.</summary>
+        public Func<string> FindNotes;
+        /// <summary>The web page that says what's new, or empty.</summary>
+        public string Notes = "";
+
+        /// <summary>This one goes from the newer version in <see cref="From"/> back to the older one in <see cref="To"/>.</summary>
+        public bool Back;
+        /// <summary>The newest version there is, which is left alone after going back.</summary>
+        public string Newest = "";
+        /// <summary>The older version's installer doesn't say whether it is for one user or for everyone.</summary>
+        public bool AnyScope;
 
         Outcome outcome;
         public Outcome Outcome { get { return outcome; } set { if (outcome != value) { percent = -1; step = Ready; canSkip = false; } if (value != Outcome.Downloading && value != Outcome.Stopped) LetGo = false; outcome = value; Changed(); } }
@@ -94,6 +106,8 @@ namespace Sorted {
 
         /// <summary>What a screen reader says for a row in the list.</summary>
         public string Spoken { get { return Name + ", " + FromText + " to " + To + (HasWhy ? ". " + Why : ""); } }
+        /// <summary>Windows gives no version at all, so nobody can tell whether an update did anything.</summary>
+        public bool Unknown { get { return Rules.Numbers(From) == null && !(From ?? "").StartsWith("<") && !(From ?? "").StartsWith(">"); } }
         public string RetryName { get { return "Try " + Name + " again"; } }
         public bool CanRetry {
             get { return Finished && (Outcome == Outcome.WasOpen || Outcome == Outcome.Failed || Outcome == Outcome.NoPermission || Outcome == Outcome.Stopped && LetGo); }
@@ -101,6 +115,7 @@ namespace Sorted {
         public string Note {
             get {
                 switch (Outcome) {
+                    case Outcome.Held: return "Close it to " + (Back ? "go back" : "update");
                     case Outcome.Asking: return "Waiting for permission";
                     case Outcome.Downloading: return step;
                     case Outcome.Installing: return "Installing";
@@ -119,7 +134,7 @@ namespace Sorted {
             get {
                 switch (Outcome) {
                     case Outcome.Asking: case Outcome.Downloading: case Outcome.Installing: return "accent";
-                    case Outcome.NeedsRestart: case Outcome.WasOpen: case Outcome.Failed: case Outcome.NoPermission: return "warn";
+                    case Outcome.Held: case Outcome.NeedsRestart: case Outcome.WasOpen: case Outcome.Failed: case Outcome.NoPermission: return "warn";
                     default: return "soft";
                 }
             }
@@ -137,6 +152,9 @@ namespace Sorted {
         public string Problem;
     }
 
+    /// <summary>Whether an app can go back to an earlier version. Either <see cref="App"/> is ready for a run, or <see cref="Problem"/> says why not.</summary>
+    public class BackPlan { public AppItem App; public string Problem; }
+
     public class UpgradeResult {
         public Outcome Outcome;
         public string Problem = "";
@@ -153,6 +171,10 @@ namespace Sorted {
         /// <summary>Turns that on, which makes Windows ask, or off. False when the user says no.</summary>
         bool AskOnce(bool on);
         bool IsOpen(AppItem app);
+        /// <summary>Waits until one of these apps is closed, and returns it. Null when it took too long, or when <paramref name="enough"/> is set.</summary>
+        AppItem WaitForClose(List<AppItem> apps, WaitHandle enough);
+        /// <summary>Finds out whether an installed app can go back to this version. Changes nothing.</summary>
+        BackPlan PlanBack(string id, string name, string version);
         /// <param name="download">Hears about the download now and then, and once at the end.</param>
         UpgradeResult Upgrade(AppItem app, Action<Outcome> phase, Action<DownloadState> download);
         /// <summary>Lets go of the app that is downloading now. Its update then ends as <see cref="Outcome.Stopped"/>, unless it's too late.</summary>

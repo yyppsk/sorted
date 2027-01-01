@@ -21,7 +21,8 @@ MainWindow  ──  Session  ──  WingetEngine  ──  winget (your own righ
 | `Rules.cs`, `rules.txt` | Decide which group an app belongs in |
 | `Downloads.cs` | Follows winget's downloads: how far, how fast, and whether one stalled |
 | `Helper.cs` | The part that runs as admin |
-| `Daily.cs` | Looks once a day, for those who want it: the scheduled task and the notification |
+| `Daily.cs` | Looks once a day, for those who want it |
+| `Notice.cs` | Windows notifications |
 | `Quiet.cs` | Sets up, starts and removes the helper that asks for permission only once |
 | `AccountParts.cs` | Adds the parts of an app that belong to your account, when its installer couldn't |
 | `Guarded.cs` | Checks that only administrators can change an app, before it is updated without asking |
@@ -52,7 +53,7 @@ The text is read by its layout and never by its words, because winget speaks the
 
 ## Updating
 
-Apps update one at a time, and those that need admin rights go first. Just before each one, Sorted checks again whether the app is open. Then it runs:
+Apps update one at a time, and those that need admin rights go first. Just before each one, Sorted checks again whether the app is open, and if so leaves it for last. Then it runs:
 
 ```
 winget upgrade --id <exact id> --exact --source winget --silent --include-unknown --accept-package-agreements --accept-source-agreements --disable-interactivity
@@ -60,12 +61,25 @@ winget upgrade --id <exact id> --exact --source winget --silent --include-unknow
 
 winget's file checks stay on.
 
+### Going back a version
+
+winget has no command for this. `upgrade` only goes up, and so does `install`, unless it gets `--force`. So Sorted runs:
+
+```
+winget install --id <exact id> --version <exact version> --exact --source winget --silent --force --scope <machine or user> --accept-package-agreements --accept-source-agreements --disable-interactivity
+```
+
+- With `--force`, winget doesn't look at the copy you have. Without the scope, an older version could land beside the newer one. Sorted leaves the scope out only when the older installer doesn't say which one it's for.
+- `--force` doesn't turn off winget's file checks.
+- Nothing is uninstalled first. If the installer refuses, you still have the app.
+- An installer can report success and change nothing, so Sorted asks winget for the version again at the end.
+
 ## The admin helper
 
 The window never runs as admin. When a run has apps that need admin rights, Sorted starts a second copy of itself with `--helper`, and Windows asks you once. The two talk over a private pipe until the run ends.
 
-- The helper takes one kind of request, `upgrade <id>`. While that downloads, it also listens for `skip`. It refuses anything else.
-- It checks the ID itself. An ID can't start with a dash, so it can't pass as an option.
+- The helper takes two kinds of request: `upgrade <id>`, and `back <scope> <id> <version>`. During a download it also listens for `skip`. It refuses anything else.
+- It checks the ID and the version itself. Neither can start with a dash, so they can't pass as an option.
 - It builds the winget command itself, and only uses the winget in Windows' protected folder.
 - The pipe has a random name, refuses network connections, and only lets in you and administrators.
 - Each side checks that the other really is the process it expects.
@@ -81,7 +95,8 @@ With **Ask for permission only once**, a scheduled task starts the helper instea
 - Its copy of Sorted is in `C:\Program Files\Sorted Helper`, with its temporary files. Only administrators can change them.
 - The task gets one thing from outside, the pipe's name. The helper refuses anything that doesn't look exactly like one, and extra words never open the window.
 - An update may start the app's old uninstaller. `Guarded.cs` therefore checks that only administrators can change the uninstaller, and the app's folder if Windows knows it. Many apps never say where they are. Then only the uninstaller is checked, which is a gap for the few that start other files of their own when they are removed. The window checks before a run, to ask in time, and the helper checks again, because other programs can skip the window.
-- It takes one more request than usual, `remove`. Giving rights up is harmless, so that needs no permission.
+- It refuses `back`. An older version can have a security hole that was fixed since, and another program could ask for exactly that one. Going back always shows the prompt.
+- It takes one request that the other helper doesn't, `remove`. Giving rights up is harmless, so that needs no permission.
 - The other side of the pipe can see who the helper is, but can't act as it.
 - Before each update the helper looks whether the setting is still on. With nothing to do for four hours, it stops.
 
@@ -112,7 +127,7 @@ When Sorted checks for updates, it also asks GitHub for the list of Sorted relea
 
 ## Building
 
-The installer is `installer/Sorted.iss`, made with Inno Setup. It refuses to run while Sorted is open, because an update may be running. `installer/test.ps1` installs, updates and removes it for real, and `installer/test-helper.ps1` updates a real app through the helper that asks only once. That one is for GitHub's throwaway PCs.
+The installer is `installer/Sorted.iss`, made with Inno Setup. It refuses to run while Sorted is open, because an update may be running. `installer/test.ps1` installs, updates and removes it for real, and `installer/test-helper.ps1` updates a real app through the helper that asks only once, and `installer/test-back.ps1` takes real apps back a version. That one is for GitHub's throwaway PCs.
 
 `build.ps1` uses the C# compiler in `C:\Windows\Microsoft.NET`. The window's layout is a file inside the program and is read when it starts, so a mistake in it shows up in the tests, not in the compiler.
 

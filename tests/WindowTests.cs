@@ -15,13 +15,13 @@ namespace Sorted.Tests {
     /// </summary>
     static class WindowTests {
         static readonly string[] States = {
-            "home", "home-idle", "home-checking", "home-offline", "home-picked", "home-updating", "home-downloading", "home-refused", "home-summary", "home-clear", "home-new",
-            "updates", "updates-checking", "updates-offline", "updates-picked", "updates-open", "updates-updating", "updates-downloading", "updates-connecting", "updates-stalled", "updates-refused", "updates-summary", "updates-restart", "updates-clear", "updates-skipped", "updates-closing",
-            "history", "history-empty", "settings", "settings-skips", "settings-new" };
+            "home", "home-idle", "home-checking", "home-offline", "home-picked", "home-updating", "home-downloading", "home-refused", "home-summary", "home-clear", "home-new", "home-waiting", "home-unclear",
+            "updates", "updates-checking", "updates-offline", "updates-picked", "updates-open", "updates-updating", "updates-downloading", "updates-connecting", "updates-stalled", "updates-refused", "updates-summary", "updates-restart", "updates-clear", "updates-skipped", "updates-closing", "updates-waiting", "updates-unclear",
+            "history", "history-empty", "history-back", "settings", "settings-skips", "settings-new" };
 
         public static void LightScreens() { foreach (var s in States) Shoot(s, "light"); }
         public static void DarkScreens() { foreach (var s in States) Shoot(s, "dark"); }
-        public static void HighContrastScreens() { foreach (var s in new[] { "home", "home-new", "updates-downloading", "updates-picked", "updates-summary", "updates-closing", "settings" }) Shoot(s, "contrast"); }
+        public static void HighContrastScreens() { foreach (var s in new[] { "home", "home-new", "updates-downloading", "updates-picked", "updates-summary", "updates-closing", "updates-waiting", "history-back", "settings" }) Shoot(s, "contrast"); }
         public static void NarrowAndScaled() {
             foreach (var s in States) Shoot(s, "light", 760, 600);
             Shoot("home", "light", scale: 1.5); Shoot("settings-new", "light", scale: 1.25); Shoot("updates-picked", "light", scale: 1.5); Shoot("updates-summary", "dark", scale: 1.25);
@@ -98,6 +98,40 @@ namespace Sorted.Tests {
             } finally { Shut(w); }
         }
 
+        public static void NotesComeFirstInTheMenu() {
+            var s = At("updates"); var w = Show(s, "light", 1200, 800);
+            try {
+                s.Groups[1].Items[0].Notes = "https://example.com/"; var more = Parts<Button>(w).First(b => b.Name == "More" && b.IsVisible);
+                Check.Equal("What\u2019s new in 17.2-3,Skip this version,Always skip this app", string.Join(",", w.MenuFor(more).Items.Cast<MenuItem>().Select(m => m.Header)));
+            } finally { Shut(w); }
+        }
+
+        public static void GoingBackStartsInTheHistoryAndAsks() {
+            var s = At("history"); var w = Show(s, "light", 1200, 800);
+            try {
+                var more = Parts<Button>(w).Where(b => b.Name == "More" && b.IsVisible).ToList(); Check.Equal("Krita,ShareX", string.Join(",", more.Select(b => ((Line)b.DataContext).Name)), "not the one that was skipped");
+                var menu = w.MenuFor(more[0]); Check.Equal("Go back to 5.2.3", string.Join(",", menu.Items.Cast<MenuItem>().Select(m => m.Header)));
+                ((MenuItem)menu.Items[0]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Flush(); Check.True(s.GoingBack, "asks"); Check.Equal("StayHere", Focused(w), "the harmless answer first");
+                Press(w, "StayHere"); Flush(); Check.Equal(false, s.GoingBack); Check.Equal("HistoryHead", Focused(w)); Check.Equal(Screen.Updates, s.Screen);
+                s.AskBack((Line)more[0].DataContext); Flush(); Press(w, "GoBack"); Flush(); Check.Equal("Back on krita 5.2.3", s.Updates.Head); Check.Equal(Sorted.Page.Updates, s.Page);
+            } finally { Shut(w); }
+        }
+
+        public static void TheTaskbarFollowsTheRun() {
+            foreach (var want in new[] { "updates None", "updates-downloading Normal", "updates-waiting Paused", "updates-summary None" }) {
+                var parts = want.Split(' '); var s = At(parts[0]); var w = Show(s, "light", 1200, 800);
+                try { Check.Equal(parts[1], w.TaskbarItemInfo.ProgressState.ToString(), parts[0]); if (s.Busy) Check.Equal(s.Part, w.TaskbarItemInfo.ProgressValue); } finally { Shut(w); }
+            }
+        }
+
+        /// <summary>Someone in another window hears about it. Someone who looks at Sorted doesn't need to.</summary>
+        public static void NewsGoesOutWhenNobodyIsLooking() {
+            var s = At("updates"); var w = Show(s, "light", 1200, 800); var told = "";
+            try { w.Notify = (head, text) => told += head + ";"; w.Unnotify = () => { }; w.Looking = () => true; s.UpdatesMain(); Flush(); Check.Equal("", told); } finally { Shut(w); }
+            s = At("updates"); w = Show(s, "light", 1200, 800);
+            try { w.Notify = (head, text) => told += head + ";"; w.Unnotify = () => { }; w.Looking = () => false; s.UpdatesMain(); Flush(); Check.Equal("Close Discord to update it;11 of 12 apps updated;", told); } finally { Shut(w); }
+        }
+
         public static void SwitchesAndThemeWork() {
             var s = At("settings"); var w = Show(s, null, 1200, 800);
             try {
@@ -159,7 +193,7 @@ namespace Sorted.Tests {
             var s = At("updates-open"); var w = Show(s, "light", width, 1700);
             try {
                 Press(w, "All"); Flush();
-                var boxes = Parts<CheckBox>(w).ToList(); Check.Equal(17, boxes.Count);
+                var boxes = Parts<CheckBox>(w).ToList(); Check.Equal(19, boxes.Count);
                 foreach (var round in new[] { true, false })
                     for (int i = 0; i < boxes.Count; i++) {
                         var row = (AppItem)boxes[i].DataContext; boxes[i].Focus();
@@ -203,10 +237,11 @@ namespace Sorted.Tests {
                 .Add(Group.Check, "PostgreSQL 17", "17.0-1", "17.2-3", why: "Holds your databases. Back them up first.").Add(Group.Check, "Docker Desktop", "4.36.0", "4.37.1", why: "Open right now. Quitting it stops your containers.")
                 .Add(Group.Check, "HandBrake", "1.8.2", "4.0.0", why: "Big jump, 1 to 4. Check what changed first.").Add(Group.Check, "Blender", "4.2.1", "4.3.0", why: "Projects saved in 4.3 may not open in 4.2.")
                 .Add(Group.Check, "Inkscape", "1.3.2", "1.4", why: "Projects saved in 1.4 may not open in 1.3.")
-                .Add(Group.Unclear, "HWiNFO", "Unknown", "8.16", why: "Windows doesn\u2019t say which version you have.").Add(Group.Unclear, "Paint.NET", "< 5.1.0", "5.1.2", why: "Only a rough version is known.");
+                .Add(Group.Unclear, "HWiNFO", "Unknown", "8.16", why: "Windows doesn\u2019t say which version you have. It may be 8.16 already.").Add(Group.Unclear, "Paint.NET", "< 5.1.0", "5.1.2", why: "Only a rough version is known. You may already have 5.1.2.");
             for (int i = 0; i < e.Updates.Count; i += 2) e.Updates[i].Icon = Tile(i); // half with an icon, half with a letter
             var parts = state.Split('-'); string page = parts[0], what = parts.Length > 1 ? parts[1] : "";
             if (what == "clear") e.Updates.Clear();
+            if (what == "unclear") e.Updates.RemoveAll(a => a.Group != Group.Unclear);
             if (what == "offline") e.Problem = "You seem to be offline. Connect, then try again.";
             if (what == "refused") { e.Updates.ForEach(a => a.AllUsers = true); e.OnElevate = () => false; }
 
@@ -222,15 +257,18 @@ namespace Sorted.Tests {
             if (what == "downloading") e.OnDownload = d => { if (e.Times("upgrade Firefox") > 0) { d(new DownloadState { Percent = 72, Speed = 4509715, CanSkip = true }); frozen = true; } };
             if (what == "connecting") e.OnDownload = d => { if (e.Times("upgrade Firefox") > 0) { d(new DownloadState { Started = true, Connecting = true, CanSkip = true }); frozen = true; } };
             if (what == "stalled") e.OnDownload = d => { if (e.Times("upgrade Firefox") > 0) { d(new DownloadState { Percent = 72, Stalled = true, Speed = 0, CanSkip = true }); frozen = true; } };
+            if (what == "waiting") e.OnWait = apps => { frozen = true; return null; };
             if (what == "checking" && page == "home") frozen = true;
             if (what == "new") s.AskReleases = () => "[{\"tag_name\":\"v99.0.0\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"Sorted-99.0.0-setup.exe\"}]}]";
             if (what != "idle") s.Check();
             if (what == "checking" && page == "updates") { frozen = true; s.Check(); }
             if (what == "picked") s.Groups[1].Items[0].Selected = true;
+            if (what == "unclear" && page == "updates") s.Groups[0].Items[0].Selected = true;
+            if (what == "back") { e.OnPlan = (id, v) => new BackPlan { App = new AppItem { Id = id, Name = "Krita", From = "5.2.6", To = v, Newest = "5.2.6" } }; s.AskBack(s.History[0].Lines[0]); }
             if (what == "open") foreach (var g in s.Groups) g.Open = true;
             if (what == "skipped") s.Skip(s.Groups[1].Items[1], false);
             if (what == "skips") { s.Skip(s.Groups[1].Items[1], false); s.Skip(s.Groups[2].Items[0], true); s.HideToast(); }
-            if (new[] { "updating", "downloading", "connecting", "stalled", "closing", "refused", "summary", "restart" }.Contains(what)) s.UpdatesMain();
+            if (new[] { "updating", "downloading", "connecting", "stalled", "closing", "refused", "summary", "restart", "waiting" }.Contains(what)) s.UpdatesMain();
             if (what == "closing") s.MayClose();
             s.Go((Page)Enum.Parse(typeof(Page), page, true));
             return s;

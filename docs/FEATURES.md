@@ -17,6 +17,7 @@ A small Windows app that shows your winget updates, tells you which ones need at
 | One main button | Updates everything ticked; only Routine is ticked at the start | Nothing outside Routine is ever ticked for the user; anything riskier they tick is named beside the button |
 | Plain reasons | "Holds your databases. Back them up first." | Every Check before updating item has a one-line reason |
 | Live progress | Shows the current app, "5 of 12", and a status for each | Stop finishes the current app and skips the rest |
+| Open apps | Updates them last, each one as soon as it's closed | Never closes an app; **Don't wait** ends the run; gives up after an hour; the PC may sleep while it waits |
 | Update summary | Old and new versions, failures and why, restart needed or not | Can be copied as text; failed apps come first, and a retry updates the same summary instead of replacing it |
 | One permission prompt | A small helper runs the updates that need admin rights | A batch shows at most one prompt; per-user apps never run as admin |
 | Permission only once | A setting that replaces the prompt before each run with a single one | Off by default and says what it means; can do nothing but update installed apps; goes away when switched off or uninstalled |
@@ -25,8 +26,11 @@ A small Windows app that shows your winget updates, tells you which ones need at
 | Exact matching | Uses the app's exact ID and source | No update is ever chosen by name |
 | Respects winget | Pinned apps stay out of the list, and updates winget's own list leaves out are held back | Checked against the command line's list |
 | Status badge | A bubbly green checkmark or yellow "!" beside the headline on Home | Green never shows while a known update is waiting, was skipped or failed, or while winget contradicts itself |
+| News | Progress on the taskbar icon, and a notification when a run ends or needs an app closed | No notification while the user is looking at Sorted; the uninstaller takes its registration away |
+| Release notes | **What's new** in the menu beside an update | Only there when winget has a link; only web pages are opened |
 | Skipping | Skip one version, or always skip an app, from the menu beside it | A skipped app is never updated; Undo brings back the row and its tick; a skipped version ends when a newer one appears |
 | History | What was updated and when, on Home and its own page | One entry per run, and a retry updates it; the last 100 runs are kept, on this PC only |
+| Going back | Reinstalls the version from before an update, from History | Asks first; always shows the permission prompt; never uninstalls anything; never for apps that hold data; checks the version afterwards; the version that was left is skipped |
 | A newer Sorted | A small panel in the corner of Home: "Update available", **Update now** and a cross | One click downloads, checks, installs and reopens; a copy from the zip gets the download page; never during a run; the cross hides it until the next version; betas are only offered to beta users; silent when GitHub can't be reached; can be switched off |
 | Settings | Theme, animations, sounds, checking on open, checking daily, ticking routine updates, permission only once, news of a newer Sorted | Changes count right away and are there next time |
 | Sounds | Short, quiet clicks when something is pressed | Nothing sounds by itself; made in code, so there are no sound files; can be switched off |
@@ -37,7 +41,7 @@ A small Windows app that shows your winget updates, tells you which ones need at
 
 The first match wins. The rules live in one readable file, so anyone can suggest a change.
 
-1. **Version unclear:** the installed version is unknown or approximate, or winget's own list leaves the update out. These are listed but can't be ticked in version 1.
+1. **Version unclear:** the installed version is unknown or approximate, or winget's own list leaves the update out. These are never ticked for the user, and can't be ticked all at once.
 2. **Check before updating:** the app is open; it holds data, such as a database; its first version number goes up, unless that number is a year; or it is a creative tool or engine with a new feature release.
 3. **Routine:** everything else.
 
@@ -74,7 +78,6 @@ What Home and Updates say at other times:
 
 ## Later, if people ask
 
-- Release notes link for each update
 - Translations
 
 ## Not planned
