@@ -13,7 +13,7 @@ Sorted is then in your Start menu. It installs just for you, in `%LOCALAPPDATA%\
 
 1. Download the newest `Sorted-….zip` instead.
 2. Right-click it, choose **Extract All**, and pick a folder you'll keep, such as `Documents\Sorted`.
-3. Open `Sorted.exe`. Keep it in the same folder as `Microsoft.Management.Deployment.winmd`.
+3. Open `Sorted.exe`. Leave the other files in that folder where they are: Sorted needs them.
 
 Both ways use the same settings and history, so you can switch.
 
